@@ -34,7 +34,7 @@ const TileDragLayer = function ({G, playerID, selectedTiles}) {
 
     function renderItem() {
         if (!item) return
-        if (selectedTiles.includes(item.id)) {
+        if (selectedTiles.some(id => String(id) === String(item.id))) {
             return selectedTiles.map(function (tileId) {
                 return <TilePreview key={tileId} tile={tileId} isDragging={isDragging}/>
             })

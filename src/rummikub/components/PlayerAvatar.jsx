@@ -8,8 +8,16 @@ const LOW_TIME_SECONDS = 5;
 
 // timeLeft is in milliseconds (see useTurnTimer / getSecTs).
 const PlayerAvatarWithTimer = ({name, tiles, isActive, timeLeft, totalTime, showTurnTimer}) => {
-    const [dashOffset, setDashOffset] = useState(CIRCUMFERENCE);
-    const [strokeColor, setStrokeColor] = useState("#00f");
+    // Initialize from props (not in an effect) so the first render already shows
+    // the correct ring position instead of animating from empty.
+    const [dashOffset, setDashOffset] = useState(() =>
+        CIRCUMFERENCE * (1 - Math.max(0, (timeLeft ?? totalTime) / totalTime))
+    );
+    const [strokeColor, setStrokeColor] = useState(() => {
+        const percent = Math.max(0, (timeLeft ?? totalTime) / totalTime);
+        const red = Math.max(0, Math.round(255 * (1 - percent)));
+        return `rgb(${red}, 0, ${255 - red})`;
+    });
 
     useEffect(() => {
         const percent = Math.max(0, timeLeft / totalTime);
