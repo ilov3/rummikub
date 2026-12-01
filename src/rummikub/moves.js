@@ -1,4 +1,4 @@
-import {BOARD_GRID_ID, HAND_COLS, HAND_GRID_ID, HAND_ROWS} from "./constants.js";
+import {BOARD_COLS, BOARD_GRID_ID, BOARD_ROWS, HAND_COLS, HAND_GRID_ID, HAND_ROWS} from "./constants.js";
 import _ from "lodash";
 import {
     isBoardHasNewTiles,
@@ -19,7 +19,7 @@ import {current} from 'immer';
 
 import {pushTilesToGrid} from "./orderTiles.js";
 
-import { INVALID_MOVE } from 'boardgame.io/dist/cjs/core.js';
+import {INVALID_MOVE} from 'boardgame.io/dist/cjs/core.js';
 
 
 function drawTile({G, ctx, playerID, events}, doRollback = true) {
@@ -52,68 +52,108 @@ function drawTile({G, ctx, playerID, events}, doRollback = true) {
 }
 
 
-function isOverlap(G, ctx, col, row, destGridId, playerID) {
-    for (const tileId in G.tilePositions) {
-        const pos = G.tilePositions[tileId];
-
-        if (pos.gridId === destGridId &&
-            pos.row === row &&
-            pos.col === col &&
-            (destGridId !== HAND_GRID_ID || pos.playerID === playerID)) {
-            console.debug('TILE OVERLAP');
-            return true;
-        }
-    }
-    return false;
+// Board tiles have playerID null, so only the hand grid filters by player
+function isTileOnGrid(pos, gridId, playerID) {
+    return pos && pos.gridId === gridId && (gridId !== HAND_GRID_ID || pos.playerID === playerID)
 }
 
+// New positions for the tiles of one row that would be pushed right by `by`
+// columns at startCol. Returns null if any tile would be pushed past the last
+// column of the grid. Pure: never mutates its input.
+// tilePositions may hold null entries; skipSet holds string tile ids.
+function rowShiftChanges(tilePositions, gridId, playerID, row, startCol, by, skipSet) {
+    const maxCol = gridId === HAND_GRID_ID ? HAND_COLS : BOARD_COLS;
+    const changes = {};
+    for (const [tileId, pos] of Object.entries(tilePositions)) {
+        if (skipSet.has(tileId)) continue;
+        if (isTileOnGrid(pos, gridId, playerID) && pos.row === row && pos.col >= startCol) {
+            if (pos.col + by >= maxCol) return null;
+            changes[tileId] = {...pos, col: pos.col + by};
+        }
+    }
+    return changes;
+}
+
+
+function placementFlags(G, ctx, playerID, tileId, destGridId) {
+    const currPos = G.tilePositions[tileId]
+    if (!currPos) return null
+    const fromHandToBoard = currPos.gridId === HAND_GRID_ID && destGridId === BOARD_GRID_ID
+    const fromHandToHand = currPos.gridId === HAND_GRID_ID && destGridId === HAND_GRID_ID
+    const fromBoardToBoard = currPos.gridId === BOARD_GRID_ID && destGridId === BOARD_GRID_ID
+    const fromBoardToHand = currPos.gridId === BOARD_GRID_ID && destGridId === HAND_GRID_ID && currPos.tmp
+
+    if (fromHandToBoard) {
+        if (playerID !== ctx.currentPlayer || ctx.phase === 'playersJoin') return null
+        return {tmp: true, playerID: null}
+    } else if (fromHandToHand) {
+        return {tmp: false, playerID: currPos.playerID}
+    } else if (fromBoardToBoard) {
+        if (playerID !== ctx.currentPlayer) return null
+        return {tmp: currPos.tmp, playerID: currPos.playerID}
+    } else if (fromBoardToHand) {
+        if (playerID !== ctx.currentPlayer) return null
+        return {tmp: false, playerID: playerID}
+    }
+    return null
+}
+
+// Computes the result of placing a dragged block on the grid. Pure: never
+// mutates its input. Returns a patch with only the changed positions
+// (shifted tiles and the moved tiles), or null if the move is invalid.
+function computeMoveResult(G, ctx, playerID, tileId, col, row, destGridId, selectedTiles) {
+    const tilePositions = G.tilePositions
+
+    // selectedTiles and tilePositions keys mix string/number ids, so
+    // normalize to strings for membership checks
+    const movingIds = selectedTiles.length > 0 && selectedTiles.some(id => String(id) === String(tileId))
+        ? selectedTiles
+        : [tileId]
+    const movingKeySet = new Set(movingIds.map(String))
+
+    // Reject placements outside the destination grid
+    const maxRow = destGridId === HAND_GRID_ID ? HAND_ROWS : BOARD_ROWS
+    const maxCol = destGridId === HAND_GRID_ID ? HAND_COLS : BOARD_COLS
+    if (row < 0 || row >= maxRow || col < 0 || col + movingIds.length > maxCol) return null
+
+    // Reject the whole move if any tile cannot be placed
+    const flagsByTile = {}
+    for (const id of movingIds) {
+        const flags = placementFlags(G, ctx, playerID, id, destGridId)
+        if (flags === null) return null
+        flagsByTile[id] = flags
+    }
+
+    const patch = {}
+
+    // If the block's landing spot is occupied by another tile, shift the row
+    // right once by the block length (not once per tile)
+    const occupied = Object.entries(tilePositions).some(([id, pos]) =>
+        !movingKeySet.has(id) &&
+        isTileOnGrid(pos, destGridId, playerID) &&
+        pos.row === row && pos.col >= col && pos.col < col + movingIds.length)
+    if (occupied) {
+        const changes = rowShiftChanges(tilePositions, destGridId, playerID, row, col, movingIds.length, movingKeySet)
+        if (changes === null) return null
+        Object.assign(patch, changes)
+    }
+
+    movingIds.forEach(function (id, index) {
+        patch[String(id)] = {id: id, col: col + index, row: row, gridId: destGridId, ...flagsByTile[id]}
+    })
+    return patch
+}
 
 function moveTiles({G, ctx, playerID}, col, row, destGridId, tileIdObj, selectedTiles) {
     if (ctx.currentPlayer === playerID) {
         G.gameStateStack.push(getGameState(G))
     }
     console.debug('MOVE TILE:', col, row, destGridId, tileIdObj, selectedTiles)
-    let tileId = tileIdObj.id
-
-    function insertTile(tileId, destGridId, destRow, destCol) {
-        if (isOverlap(G, ctx, destCol, destRow, destGridId, playerID)) {
-            console.debug('overlap detected!')
-            return INVALID_MOVE;
-        }
-        let currPos = G.tilePositions[tileId]
-        let currPlayer = playerID
-        let fromHandToBoard = currPos.gridId === HAND_GRID_ID && destGridId === BOARD_GRID_ID
-        let fromHandToHand = currPos.gridId === HAND_GRID_ID && destGridId === HAND_GRID_ID
-        let fromBoardToBoard = currPos.gridId === BOARD_GRID_ID && destGridId === BOARD_GRID_ID
-        let fromBoardToHand = currPos.gridId === BOARD_GRID_ID && destGridId === HAND_GRID_ID && currPos.tmp
-        let sourceRow = currPos.row
-        let sourceCol = currPos.col
-        let flags = null
-
-        if (fromHandToBoard) {
-            if (playerID !== ctx.currentPlayer || ctx.phase === 'playersJoin') return INVALID_MOVE
-            flags = {tmp: true, playerID: null}
-        } else if (fromHandToHand) {
-            flags = {tmp: false, playerID: currPos.playerID}
-        } else if (fromBoardToBoard) {
-            if (playerID !== ctx.currentPlayer) return INVALID_MOVE
-            flags = {tmp: currPos.tmp, playerID: currPos.playerID}
-        } else if (fromBoardToHand) {
-            if (playerID !== ctx.currentPlayer) return INVALID_MOVE
-            flags = {tmp: false, playerID: currPlayer}
-        } else {
-            return INVALID_MOVE
-        }
-        console.debug("INSERT TILE:", getTileReadableName(tileId), sourceRow, sourceCol, destRow, destCol, flags, selectedTiles)
-        G.tilePositions[tileId] = {id: tileId, col: destCol, row: destRow, gridId: destGridId, ...flags}
-    }
-
-    if (selectedTiles.length > 0 && selectedTiles.indexOf(tileId) !== -1) {
-        selectedTiles.map(function (id, index) {
-            insertTile(id, destGridId, row, col + index)
-        })
-    } else {
-        insertTile(tileId, destGridId, row, col)
+    const patch = computeMoveResult(G, ctx, playerID, tileIdObj.id, col, row, destGridId, selectedTiles)
+    if (patch === null) return INVALID_MOVE
+    for (const [id, pos] of Object.entries(patch)) {
+        console.debug("INSERT TILE:", getTileReadableName(id), pos.row, pos.col, pos.gridId, selectedTiles)
+        G.tilePositions[id] = pos
     }
 }
 
@@ -258,6 +298,7 @@ function checkGameOver(G, ctx, events) {
 export {
     endTurn,
     moveTiles,
+    computeMoveResult,
     validatePlayerMove,
     onTurnBegin,
     onTurnEnd,

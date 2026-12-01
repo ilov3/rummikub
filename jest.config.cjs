@@ -16,6 +16,9 @@ module.exports = {
   // Automatically clear mock calls and instances between every test
   clearMocks: true,
 
+  // A list of paths to modules that run some code to configure the testing environment before each test file
+  setupFiles: ['<rootDir>/src/tests/setupEnv.js'],
+
   // Indicates whether the coverage information should be collected while executing the test
   // collectCoverage: false,
 

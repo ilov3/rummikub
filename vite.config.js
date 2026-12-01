@@ -7,7 +7,11 @@ export default defineConfig(({mode}) => {
     setEnv(mode);
     return {
         plugins: [
-            react(),
+            react({
+                babel: {
+                    plugins: [['babel-plugin-react-compiler', {target: '18'}]],
+                },
+            }),
             envPlugin(),
             devServerPlugin(),
             sourcemapPlugin(),

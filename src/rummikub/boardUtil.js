@@ -1,5 +1,6 @@
 import {isSequenceValid, tryOrderTiles} from "./util";
 import {HAND_GRID_ID} from "./constants.js";
+import {computeMoveResult} from "./moves.js";
 
 function getNextTile(G, playerID, tileId) {
     const currentPos = G.tilePositions[tileId];
@@ -146,7 +147,24 @@ function handleLongPress(G, playerID, setState, longPressTimeoutId, tileId, time
 
 
 
+// Tile positions to render while a drag hovers over a drop target: the exact
+// post-drop layout (shifted tiles and the moving tiles at their destination).
+// hoverPosition is {col, row, gridId, dragId} or {} when nothing is hovered.
+// Returns G.tilePositions (same reference) when there is no hover or the
+// move would be invalid.
+function getPreviewPositions(G, ctx, playerID, hoverPosition, selectedTiles) {
+    if (!hoverPosition || hoverPosition.gridId == null || hoverPosition.dragId == null) {
+        return G.tilePositions;
+    }
+    const patch = computeMoveResult(
+        G, ctx, playerID, hoverPosition.dragId,
+        hoverPosition.col, hoverPosition.row, hoverPosition.gridId, selectedTiles);
+    if (patch === null) return G.tilePositions;
+    return {...G.tilePositions, ...patch};
+}
+
 export {
     handleTileSelection,
     handleLongPress,
+    getPreviewPositions,
 }

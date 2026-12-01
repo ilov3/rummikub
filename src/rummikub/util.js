@@ -507,8 +507,8 @@ function getPlayerHandTiles(G, playerID) {
 }
 
 function getHandsTilesGrid(G, numPlayers) {
-    const hands = Array.from({ length: numPlayers }, () =>
-        Array.from({ length: HAND_ROWS }, () => Array(HAND_COLS).fill(null))
+    const hands = Array.from({length: numPlayers}, () =>
+        Array.from({length: HAND_ROWS}, () => Array(HAND_COLS).fill(null))
     );
 
     for (const [tileId, pos] of Object.entries(G.tilePositions)) {
@@ -523,8 +523,20 @@ function getHandsTilesGrid(G, numPlayers) {
     return hands;
 }
 
-
-
+function findTileAtPosition(G, gridId, playerID, row, col) {
+    for (const [tileId, pos] of Object.entries(G.tilePositions)) {
+        if (
+            pos &&
+            pos.gridId === gridId &&
+            pos.playerID === playerID &&
+            pos.row === row &&
+            pos.col === col
+        ) {
+            return {tileId, position: pos};
+        }
+    }
+    return null;
+}
 
 export {
     buildTileObj,
@@ -558,4 +570,5 @@ export {
     buildGridsFromTilePositions,
     getPlayerHandTiles,
     getHandsTilesGrid,
+    findTileAtPosition,
 }
