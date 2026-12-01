@@ -6,15 +6,8 @@ import {getTileValue, isJoker, getTileColor} from "../util";
 import {useDrag} from 'react-dnd';
 import {getEmptyImage} from "react-dnd-html5-backend";
 import useLongPress from "../hooks/useLongPress";
-import {COLORS, TILE_WIDTH} from "../constants";
+import {COLORS} from "../constants";
 
-
-function getAbsolutePosition(relativePosition) {
-    return {
-        x: relativePosition.x * window.innerWidth,
-        y: relativePosition.y * window.innerHeight,
-    };
-}
 
 // Visual state is driven by CSS classes (see theme.css) rather than inline
 // styles: inline styles would outrank the theme, and a state change must
@@ -29,7 +22,7 @@ function tileClassNames(isSelected, isDragging, isValid, newlyAdded) {
     return cls;
 }
 
-function TilePreview({tile, isSelected, isDragging, isValid, position, boardGriBoundingBox, index, newlyAdded}) {
+function TilePreview({tile, isSelected, isDragging, isValid, newlyAdded}) {
     if (!tile) return null
     let val = isJoker(tile) ? <FontAwesomeIcon icon={faSmileBeam}/> : getTileValue(tile)
     return (
@@ -37,50 +30,6 @@ function TilePreview({tile, isSelected, isDragging, isValid, position, boardGriB
             <div className={"tile-text " + (isJoker(tile) ? "tile-joker" : "tile-" + COLORS[getTileColor(tile)])}>{val}</div>
         </div>
     )
-}
-
-function getTileWidth() {
-    const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
-    return (TILE_WIDTH * viewportWidth) / 100;
-}
-
-function getTileStyle(selected, isDragging, isValid, position, index, newlyAdded) {
-    let backgroundColor = ''
-    let border = ''
-    let borderColor = ''
-    if (isValid === true) {
-        backgroundColor = 'rgba(159,255,113,0.68)'
-    } else if (isValid === false) {
-        backgroundColor = 'rgba(255,174,174,0.88)'
-    }
-
-    if (selected) {
-        backgroundColor = '#c0c0c0'
-        border = '2px solid'
-        borderColor = '#6416ff'
-    }
-
-    if (newlyAdded === true) {
-        backgroundColor = 'rgba(255,199,78,0.88)'
-    }
-
-    let result = {
-        backgroundColor: backgroundColor,
-        opacity: isDragging ? 0.5 : 1,
-        fontSize: 25,
-        fontWeight: 'bold',
-        cursor: 'move',
-        border: border,
-        borderColor: borderColor,
-    }
-    if (position) {
-        let absPos = getAbsolutePosition(position)
-        result.position = 'absolute'
-        result.left = absPos.x + index * getTileWidth()
-        result.top = absPos.y
-    }
-
-    return result
 }
 
 export function Tile({

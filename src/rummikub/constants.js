@@ -16,7 +16,6 @@ const LOBBY_SERVER_PROTO = process.env.REACT_APP_SERVER_PROTO
 const FRONTEND_ADDR = `${LOBBY_SERVER_HOST}:${FRONTEND_PORT}`
 const IO_SOCKET_ADDR = `${LOBBY_SERVER_PROTO}://${LOBBY_SERVER_HOST}:${LOBBY_SERVER_PORT}`
 const SENTRY_DSN = process.env.SENTRY_DSN
-const TILE_WIDTH = 2.156
 const COLOR = {
     red: 0,
     black: 1,
@@ -45,5 +44,4 @@ export {
     SENTRY_DSN,
     COLORS,
     COLOR,
-    TILE_WIDTH,
 }
