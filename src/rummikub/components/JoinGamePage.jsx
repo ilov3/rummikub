@@ -50,7 +50,7 @@ const JoinGamePage = function () {
     return (
         <div className='container'>
             <div className="justify-content-center row mt-lg-5 mt-sm-5">
-                <div className="col-lg-4 col-md-4 col-sm-8">
+                <div className="col-lg-4 col-md-4 col-sm-8 lobby-card">
                     <Form>
                         <Form.Group controlId="formUsername">
                             <Form.Label>Username</Form.Label>

@@ -16,27 +16,25 @@ function getAbsolutePosition(relativePosition) {
     };
 }
 
+// Visual state is driven by CSS classes (see theme.css) rather than inline
+// styles: inline styles would outrank the theme, and a state change must
+// never move the tile box (the drag source rect depends on it).
+function tileClassNames(isSelected, isDragging, isValid, newlyAdded) {
+    let cls = 'tile tile-clickable';
+    if (isSelected) cls += ' is-selected';
+    if (isValid === true) cls += ' is-valid';
+    else if (isValid === false) cls += ' is-invalid';
+    if (newlyAdded) cls += ' is-new';
+    if (isDragging) cls += ' is-ghost';
+    return cls;
+}
+
 function TilePreview({tile, isSelected, isDragging, isValid, position, boardGriBoundingBox, index, newlyAdded}) {
     if (!tile) return null
-    if (position && boardGriBoundingBox) {
-        let absPos = getAbsolutePosition(position);
-        const left = boardGriBoundingBox.left;
-        const top = boardGriBoundingBox.top;
-        const right = boardGriBoundingBox.right;
-        const bottom = boardGriBoundingBox.bottom;
-
-        const isXWithinBounds = absPos.x >= left && absPos.x <= right;
-        const isYWithinBounds = absPos.y >= top && absPos.y <= bottom;
-
-        if (!(isXWithinBounds && isYWithinBounds)) return null
-    }
     let val = isJoker(tile) ? <FontAwesomeIcon icon={faSmileBeam}/> : getTileValue(tile)
     return (
-        <div
-            style={getTileStyle(isSelected, isDragging, isValid, position, index, newlyAdded)}
-            className="tile tile-clickable border-dark">
-            <div className={"tile-text tile-" + COLORS[getTileColor(tile)]}>{val}</div>
-            <div className={"tile-subscript"}></div>
+        <div className={tileClassNames(isSelected, isDragging, isValid, newlyAdded)}>
+            <div className={"tile-text " + (isJoker(tile) ? "tile-joker" : "tile-" + COLORS[getTileColor(tile)])}>{val}</div>
         </div>
     )
 }
@@ -95,7 +93,8 @@ export function Tile({
                          handleLongPress,
                          onLongPressMouseUp,
                          selectedTiles,
-                         newlyAdded
+                         newlyAdded,
+                         hidden
                      }) {
     const longPressTimeout = 250
     const [longPressTriggered, setLongPress] = useState(false)
@@ -103,12 +102,7 @@ export function Tile({
         return {
             type: 'tile',
             item: function (monitor) {
-                const draggedIndex = selectedTiles.indexOf(tile);
-                return {
-                    id: tile,
-                    selectedTiles,
-                    draggedIndex,
-                };
+                return {id: tile};
             },
             end: function (draggedItem, monitor) {
                 let didDrop = monitor.didDrop()
@@ -120,7 +114,7 @@ export function Tile({
                 return canDnD
             },
             collect: monitor => ({
-                isDragging: monitor.isDragging(),
+                isDragging: monitor.getItem()?.id === tile,
             }),
         }
     }, [canDnD, selectedTiles])
@@ -159,13 +153,14 @@ export function Tile({
         onClick={onClick}
         {...longPressEvent}
         ref={drag}
-        id={tile}>
+        id={tile}
+        style={hidden ? {visibility: 'hidden', position: 'absolute'} : undefined}>
         <TilePreview
             tile={tile}
             isSelected={isSelected}
             isDragging={isDragging}
             isValid={isValid}
-            newlyAdded={newlyAdded.includes(parseInt(tile))}
+            newlyAdded={newlyAdded?.includes(parseInt(tile))}
         />
     </div>
 }

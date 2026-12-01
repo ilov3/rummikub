@@ -1,7 +1,6 @@
-import React, {useState, useCallback, useRef, useEffect} from "react";
-import './board.css';
+import React, {useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo} from "react";
 import GridContainer from "./GridContainer";
-import {DndProvider} from 'react-dnd'
+import {DndProvider, useDragLayer} from 'react-dnd'
 import {HTML5Backend} from 'react-dnd-html5-backend'
 import {
     HAND_GRID_ID, BOARD_GRID_ID, BOARD_ROWS, BOARD_COLS, HAND_ROWS, HAND_COLS
@@ -11,8 +10,52 @@ import {extractSeqs, isBoardHasNewTiles, isBoardValid} from "../moveValidation";
 import {buildGridsFromTilePositions, getSecTs, isSequenceValid} from "../util";
 import TileDragLayer from "./TileDragLayer";
 import GameOverModal from "./GameOverModal";
-import {handleTileSelection, handleLongPress} from "../boardUtil";
+import {handleTileSelection, handleLongPress, getPreviewPositions} from "../boardUtil";
+import DragContext from "./DragContext";
 import _ from "lodash";
+
+// Must be rendered inside the DndProvider. Tracks the dragged tile (published
+// via DragContext so grids can keep its node mounted) and clears the hover
+// preview when the drag ends or the cursor leaves all drop targets.
+const DragTracker = function ({G, clearHover, children}) {
+    const {item, isDragging, overAny} = useDragLayer((monitor) => ({
+        item: monitor.getItem(),
+        isDragging: monitor.isDragging(),
+        overAny: monitor.getTargetIds().length > 0,
+    }));
+    const draggedTileId = isDragging && item ? String(item.id) : null;
+
+    // Snapshot the origin cell on the first render of the drag. The live G can
+    // change mid-drag (turn timeout, opponent update, resync), so the anchor
+    // must stay in the cell where the drag began rather than tracking G.
+    const dragOrigin = useRef(null);
+    const dragInfo = useMemo(() => {
+        if (!draggedTileId) {
+            dragOrigin.current = null;
+            return null;
+        }
+        if (!dragOrigin.current) {
+            const pos = G.tilePositions[draggedTileId];
+            dragOrigin.current = pos ? {gridId: pos.gridId, row: pos.row, col: pos.col} : null;
+        }
+        return {id: draggedTileId, origin: dragOrigin.current};
+    }, [draggedTileId, G]);
+
+    // useLayoutEffect so the preview clears before the browser paints the
+    // frame where isDragging just became false (no one-frame flash).
+    const wasDragging = useRef(false);
+    useLayoutEffect(() => {
+        if (isDragging && !overAny) clearHover();
+        if (wasDragging.current && !isDragging) clearHover();
+        wasDragging.current = isDragging;
+    }, [isDragging, overAny, clearHover]);
+
+    return (
+        <DragContext.Provider value={dragInfo}>
+            {children}
+        </DragContext.Provider>
+    );
+}
 
 const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, events}) {
     console.log('RENDER BOARD')
@@ -54,6 +97,12 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
     const handleLongPressCb = useCallback((tileId, timeout) => {
         handleLongPress(G, playerID, setState, longPressTimeoutId, tileId, timeout)
     }, [G, playerID, longPressTimeoutId])
+    const setHoverPositionCb = useCallback((pos) => {
+        setHoverPosition(pos)
+    }, [])
+    const clearHover = useCallback(() => {
+        setHoverPosition(prev => (prev.gridId ? {} : prev))
+    }, [])
 
     const onTileDragEnd = useCallback(() => {
         setState({selectedTiles: [], lastSelectedTileId: null})
@@ -67,8 +116,9 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
     }, [longPressTimeoutId])
 
     function onBoardClick(e) {
-        const classList = e.target.className?.split?.(' ') || [];
-        const isTileClick = classList.includes('tile') || classList.includes('tile-text');
+        // closest() also works when the click lands on a sub-element of the
+        // tile (e.g. the joker icon's <svg>), which has no usable className.
+        const isTileClick = !!e.target.closest?.('.tile');
 
         if (!isTileClick) {
             setState(prev => {
@@ -129,7 +179,7 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
 
 
     const endBut = (<button disabled={!(ctx.currentPlayer === playerID) || ctx.gameover}
-                            className={'rummikub-button'}
+                            className={'rummikub-button end'}
                             onClick={() => {
                                 endTurn()
                             }}>End
@@ -138,13 +188,13 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
     const drawBut = (<button
         disabled={!(ctx.currentPlayer === playerID && G.tilesPool.length) || ctx.gameover || ctx.phase === 'playersJoin'}
         title={'Take a tile and skip the turn'}
-        className={'rummikub-button'}
+        className={'rummikub-button draw'}
         onClick={() => {
             drawTile()
         }}>Draw
     </button>)
     const undoBut = (<button disabled={!G.gameStateStack.length || ctx.gameover || ctx.currentPlayer !== playerID}
-                             className={'rummikub-button'}
+                             className={'rummikub-button undo'}
                              title={'Undo last action'}
                              onClick={() => {
                                  moves.undo()
@@ -152,15 +202,23 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
     </button>)
 
     const redoBut = (<button disabled={!G.redoMoveStack.length || ctx.gameover || ctx.currentPlayer !== playerID}
-                             className={'rummikub-button'}
+                             className={'rummikub-button redo'}
                              title={'Redo last action'}
                              onClick={() => {
                                  moves.redo()
                              }}>Redo
     </button>)
-    const {board, hands} = buildGridsFromTilePositions(G.tilePositions, ctx.numPlayers)
+    // While a drag hovers over a drop target, render the exact post-drop
+    // layout so the player sees where tiles will shift before dropping.
+    const renderPositions = useMemo(
+        () => getPreviewPositions(G, ctx, playerID, hoverPosition, state.selectedTiles),
+        [G, ctx, playerID, hoverPosition, state.selectedTiles])
+    const {
+        board,
+        hands
+    } = buildGridsFromTilePositions(renderPositions, ctx.numPlayers);
 
-    const boardGrid = (<div className="ref">
+    const boardGrid = (<div className="board-frame">
         <GridContainer
             rows={BOARD_ROWS}
             cols={BOARD_COLS}
@@ -175,12 +233,11 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
             handleTileSelection={handleTileSelectionCb}
             handleLongPress={handleLongPressCb}
             onLongPressMouseUp={onLongPressMouseUp}
-            hoverPosition={hoverPosition}
-            setHoverPosition={setHoverPosition}
-            newlyAdded={[]}
+            setHoverPosition={setHoverPositionCb}
         /></div>)
 
     const handGrid = (
+        <div className="rack-frame">
         <GridContainer rows={HAND_ROWS}
                        cols={HAND_COLS}
                        tiles2dArray={hands[playerID]}
@@ -193,10 +250,11 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
                        handleTileSelection={handleTileSelectionCb}
                        handleLongPress={handleLongPressCb}
                        onLongPressMouseUp={onLongPressMouseUp}
-                       hoverPosition={hoverPosition}
-                       setHoverPosition={setHoverPosition}
+                       setHoverPosition={setHoverPositionCb}
                        newlyAdded={recentlyDrawnTiles}
-        />)
+        />
+        </div>
+    )
 
     const sidebar = (
         <Sidebar
@@ -221,7 +279,7 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
     }
 
     return <DndProvider backend={HTML5Backend}>
-
+        <DragTracker G={G} clearHover={clearHover}>
         <div className={'container-float board-container'}>
             {ctx.gameover &&
                 <GameOverModal
@@ -239,13 +297,13 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
                     <div className="controls-wrapper">
                         <button disabled={ctx.gameover}
                                 title={'Order by runs'}
-                                className={'rummikub-button'} onClick={() => {
+                                className={'rummikub-button sort'} onClick={() => {
                             onOrderByColorClicked()
                         }}>789
                         </button>
                         <button disabled={ctx.gameover}
                                 title={'Order by sets'}
-                                className={'rummikub-button'} onClick={() => {
+                                className={'rummikub-button sort'} onClick={() => {
                             onOrderByValColor()
                         }}>777
                         </button>
@@ -261,6 +319,7 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
                 selectedTiles={state.selectedTiles}
             />
         </div>
+        </DragTracker>
     </DndProvider>
 }
 

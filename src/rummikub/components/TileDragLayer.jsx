@@ -33,6 +33,7 @@ const TileDragLayer = function ({G, playerID, selectedTiles}) {
     }));
 
     function renderItem() {
+        if (!item) return
         if (selectedTiles.includes(item.id)) {
             return selectedTiles.map(function (tileId) {
                 return <TilePreview key={tileId} tile={tileId} isDragging={isDragging}/>
@@ -47,7 +48,7 @@ const TileDragLayer = function ({G, playerID, selectedTiles}) {
     return (
         <div
             className="tile-drag-layer">
-            <div style={getDragLayerStyles(initialOffset, currentOffset)}>
+            <div className="drag-row" style={getDragLayerStyles(initialOffset, currentOffset)}>
                 {renderItem()}
             </div>
         </div>

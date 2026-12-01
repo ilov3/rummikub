@@ -9,7 +9,7 @@ export const GameLobby = function () {
     return (
         <div className='container'>
             <div className="justify-content-center row mt-1">
-                <div>
+                <div className="lobby-card">
                     <button onClick={() => setToggle(true)} className="btn btn-outline-primary mr-2">
                         Create game
                     </button>

@@ -5,16 +5,16 @@ import {useTurnTimer} from "../hooks/useTurnTimer";
 import PlayerAvatarWithTimer from "./PlayerAvatar";
 
 const Sidebar = function ({
-                              tilesOnPool,
-                              currentPlayer,
-                              playerID,
-                              matchData,
-                              gameover,
-                              timePerTurn,
-                              timerExpireAt,
-                              onTimeout,
-                              hands
-                          }) {
+                               tilesOnPool,
+                               currentPlayer,
+                               playerID,
+                               matchData,
+                               gameover,
+                               timePerTurn,
+                               timerExpireAt,
+                               onTimeout,
+                               hands
+                           }) {
     let showTurnTimer = matchData.length && !gameover && _.every(matchData, (item) => item.name)
     const timeLeft = useTurnTimer({
         timerExpireAt: showTurnTimer ? timerExpireAt : null,
@@ -24,7 +24,8 @@ const Sidebar = function ({
     });
     return (
         <div className='sidenav'>
-            <div className="ml-3 player-list">
+            <div className="sidebar-heading">Players</div>
+            <div className="player-list">
                 {matchData.map(function (data, index) {
                     let elem = null
                     let tiles = count2dArrItems(hands[data.id])
@@ -41,17 +42,20 @@ const Sidebar = function ({
                     if (data.name) {
                         elem = usernameElem
                     } else {
-                        elem =
-                            <div key={data.id} className="ml-2 text-warning">Player {data.id + 1} not joined yet </div>
+                        elem = (
+                            <div key={data.id} className="seat-empty">
+                                Player {data.id + 1} not joined yet
+                            </div>
+                        )
                     }
                     return elem
                 })}</div>
-            <div className="tile-pool-counter ml-3" style={{marginTop: '1rem', fontWeight: 'bold'}}>
-                Tiles left: {tilesOnPool}
+            <div className="pool-counter">
+                <span className="pool-label">Tiles left</span>
+                <span className="pool-num">{tilesOnPool}</span>
             </div>
         </div>)
-
-
 }
+
 
 export default Sidebar

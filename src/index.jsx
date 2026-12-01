@@ -2,6 +2,7 @@ import React from 'react';
 import {createRoot} from 'react-dom/client';
 import './index.css';
 import 'bootstrap/dist/css/bootstrap.min.css';
+import './rummikub/components/theme.css';
 import '@fortawesome/fontawesome-free/css/all.css'
 import App from './App';
 import {BrowserRouter} from "react-router-dom";

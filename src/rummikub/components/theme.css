@@ -1,0 +1,600 @@
+/*
+ * Rummikub theme — single source of truth for the palette and for all
+ * board/hand/tile dimensions.
+ *
+ * IMPORTANT: never add transform, filter, backdrop-filter, perspective,
+ * contain: paint or will-change to body, #root, .board-container, .board or
+ * any other ancestor of .tile-drag-layer — the drag overlay is
+ * position: fixed and would then be positioned relative to that ancestor
+ * instead of the viewport. Keep such effects on .grid-container and leaf
+ * elements only.
+ */
+
+:root {
+    /* palette */
+    --page-bg-top: #3b2a1e;
+    --page-bg-bottom: #1f1610;
+    --felt-light: #2a7349;
+    --felt: #1f5d3a;
+    --felt-dark: #1a4f31;
+    --wood-light: #8a5a30;
+    --wood: #6b4423;
+    --wood-dark: #3e2614;
+    --gold: #d4af37;
+    --ivory: #fbf6e9;
+    --ivory-2: #ece3cc;
+    --n-red: #c8102e;
+    --n-black: #1b1b1b;
+    --n-blue: #1446a0;
+    --n-orange: #e07a00;
+    --ok: #3fae5a;
+    --bad: #d9473f;
+    --new: #f0a030;
+    --sel: #d4af37;
+
+    /* layout: one sizing model for board, hand and drag ghosts */
+    --sidebar-w: clamp(230px, 14vw, 300px);   /* wide enough for avatar + name + timer meta */
+    --rows-total: 11;             /* BOARD_ROWS + HAND_ROWS */
+    --chrome-h: 320px;            /* navbar + frame margins + button row (clamps cells on tall-wide screens) */
+    --tile-ratio: 1.45;           /* tile height / width */
+    --cell-w: min(2.2vw, calc((100vh - var(--chrome-h)) / var(--rows-total) / var(--tile-ratio)));
+    --cell-h: calc(var(--cell-w) * var(--tile-ratio));
+    --tile-gap: calc(var(--cell-w) * 0.06);
+    --tile-w: calc(var(--cell-w) - var(--tile-gap));
+    --tile-h: calc(var(--cell-h) - var(--tile-gap) * 2);
+}
+
+body {
+    position: relative;
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(ellipse at top, var(--page-bg-top) 0%, var(--page-bg-bottom) 70%) fixed;
+    color: var(--ivory-2);
+}
+
+/* ---------- navbar ---------- */
+
+div.navbar {
+    padding-top: 1.25rem;
+    padding-bottom: 0.5rem;
+}
+
+div.navbar span {
+    color: var(--gold);
+    font-family: ramadan;
+    font-size: 2.2rem;
+    letter-spacing: 0.05em;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+}
+
+div.navbar a:hover, a:visited, a:link, a:active {
+    text-decoration: none;
+}
+
+/* ---------- game layout ---------- */
+
+.board-container {
+    position: relative;
+}
+
+/* keep the play area clear of the fixed sidebar */
+.board {
+    margin-left: var(--sidebar-w);
+}
+
+/* ---------- board (felt table with wooden frame) ---------- */
+
+.grid-container {
+    display: grid;
+}
+
+.board-frame {
+    width: fit-content;
+    margin: 1.5vh auto 0 auto;
+    padding: calc(var(--cell-w) * 0.25);
+    background: radial-gradient(ellipse at center, var(--felt-light) 0%, var(--felt) 55%, var(--felt-dark) 100%);
+    border: calc(var(--cell-w) * 0.35) solid var(--wood);
+    border-radius: 12px;
+    box-shadow:
+        inset 0 0 40px rgba(0, 0, 0, 0.45),
+        0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+/* hand rack: darker wood tray with a lip */
+.rack-frame {
+    width: fit-content;
+    margin: 1vh auto 0 auto;
+    padding: calc(var(--cell-w) * 0.15) calc(var(--cell-w) * 0.2);
+    background: linear-gradient(180deg, var(--wood-light), var(--wood) 70%, var(--wood-dark));
+    border-radius: 10px;
+    border-bottom: calc(var(--cell-w) * 0.3) solid var(--wood-dark);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+/* grid cells: flex-centered so the tile box (and therefore the drag source
+   wrapper) is exactly centered in the cell — required for the drag ghost to
+   land pixel-identical */
+.grid-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* faint felt slots on the board so drops can be read; no grid lines */
+.board-frame .grid-item {
+    background: rgba(255, 255, 255, 0.035);
+    border-radius: calc(var(--tile-w) * 0.16);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+.grid-item.is-drop-target {
+    background: rgba(212, 175, 55, 0.28);
+    box-shadow:
+        inset 0 0 0 2px var(--gold),
+        inset 0 0 12px rgba(212, 175, 55, 0.4);
+}
+
+/* ---------- tiles ---------- */
+
+.tile {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: var(--tile-w);
+    height: var(--tile-h);
+    margin: 0;
+    background: linear-gradient(180deg, var(--ivory) 0%, var(--ivory-2) 100%);
+    border: 1px solid #b9a67f;
+    border-radius: calc(var(--tile-w) * 0.16);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.85),
+        inset 0 -2px 0 rgba(0, 0, 0, 0.10),
+        0 2px 3px rgba(0, 0, 0, 0.35);
+    font-family: cheva, sans-serif;
+    font-weight: bold;
+    user-select: none;
+}
+
+.tile-text {
+    user-select: none;
+    text-align: center;
+    font-weight: bold;
+    line-height: 1;
+    font-size: calc(var(--tile-w) * 0.62);
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+svg.fa-smile-beam {
+    font-size: calc(var(--tile-w) * 0.5);
+}
+
+.tile-black {
+    color: var(--n-black);
+}
+
+.tile-red {
+    color: var(--n-red);
+}
+
+.tile-blue {
+    color: var(--n-blue);
+}
+
+.tile-orange {
+    color: var(--n-orange);
+}
+
+.tile-joker {
+    color: var(--gold);
+}
+
+.tile-clickable, .tile-set-clickable {
+    cursor: pointer;
+}
+
+/* tile states: rings via box-shadow only, so a state change never moves the
+   tile's box (which the drag source rect depends on) */
+.tile.is-selected {
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.85),
+        inset 0 -2px 0 rgba(0, 0, 0, 0.10),
+        0 0 0 2px var(--sel),
+        0 0 12px rgba(212, 175, 55, 0.8),
+        0 2px 3px rgba(0, 0, 0, 0.35);
+}
+
+.tile.is-valid {
+    background-image:
+        linear-gradient(rgba(63, 174, 90, 0.30), rgba(63, 174, 90, 0.30)),
+        linear-gradient(180deg, var(--ivory) 0%, var(--ivory-2) 100%);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.85),
+        inset 0 -2px 0 rgba(0, 0, 0, 0.10),
+        0 0 0 2px var(--ok),
+        0 2px 3px rgba(0, 0, 0, 0.35);
+}
+
+.tile.is-invalid {
+    background-image:
+        linear-gradient(rgba(217, 71, 63, 0.32), rgba(217, 71, 63, 0.32)),
+        linear-gradient(180deg, var(--ivory) 0%, var(--ivory-2) 100%);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.85),
+        inset 0 -2px 0 rgba(0, 0, 0, 0.10),
+        0 0 0 2px var(--bad),
+        0 2px 3px rgba(0, 0, 0, 0.35);
+}
+
+.tile.is-new {
+    background-image:
+        linear-gradient(rgba(240, 160, 48, 0.35), rgba(240, 160, 48, 0.35)),
+        linear-gradient(180deg, var(--ivory) 0%, var(--ivory-2) 100%);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.85),
+        inset 0 -2px 0 rgba(0, 0, 0, 0.10),
+        0 0 0 2px var(--new),
+        0 0 10px rgba(240, 160, 48, 0.7),
+        0 2px 3px rgba(0, 0, 0, 0.35);
+}
+
+/* ghost copies of dragged tiles (drag layer + live destination preview) */
+.tile.is-ghost {
+    opacity: 0.55;
+    filter: saturate(0.7);
+}
+
+/* ---------- drag layer ---------- */
+
+.tile-drag-layer {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 100;
+}
+
+.drag-row {
+    display: flex;
+    gap: var(--tile-gap);
+}
+
+/* ---------- buttons ---------- */
+
+.controls-wrapper {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin-top: 14px;
+}
+
+.controls-wrapper button {
+    font-family: cheva, sans-serif;
+}
+
+.rummikub-button {
+    font-family: cheva, 'Segoe UI', sans-serif;
+    font-weight: bold;
+    font-size: 18px;
+    padding: 10px 20px;
+    margin: 0 10px;
+    border: none;
+    border-radius: 12px;
+    background: linear-gradient(180deg, #fdf4dc 0%, #efdfb6 100%);
+    box-shadow: 0 4px 0 #d6c38d, 0 2px 6px rgba(0, 0, 0, 0.3);
+    color: #333;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    cursor: pointer;
+}
+
+.rummikub-button:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 0 #d6c38d, 0 3px 8px rgba(0, 0, 0, 0.4);
+}
+
+.rummikub-button:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow: 0 2px 0 #b8a76c, 0 1px 4px rgba(0, 0, 0, 0.2);
+}
+
+.rummikub-button:disabled {
+    background: #ddd;
+    color: #888;
+    cursor: not-allowed;
+    box-shadow: none;
+    opacity: 0.6;
+}
+
+.rummikub-button.draw {
+    background: linear-gradient(180deg, #ffe9b3 0%, #f5d382 100%);
+    color: #6b4a00;
+    box-shadow: 0 4px 0 #cfa64a, 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+.rummikub-button.end {
+    background: linear-gradient(180deg, #cdebc5 0%, #a8d89a 100%);
+    color: #1d5c12;
+    box-shadow: 0 4px 0 #7fae72, 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+.rummikub-button.undo {
+    background: linear-gradient(180deg, #ffe6b3 0%, #f7d38b 100%);
+    color: #8a5a00;
+    box-shadow: 0 4px 0 #cfa64a, 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+.rummikub-button.redo {
+    background: linear-gradient(180deg, #d6e0f0 0%, #b8cbe6 100%);
+    color: #004080;
+    box-shadow: 0 4px 0 #8fa8cc, 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+/* ---------- sidebar / players ---------- */
+
+.sidenav {
+    font-size: 0.95rem;
+    height: 100%;
+    width: var(--sidebar-w);
+    position: fixed;
+    z-index: 10;
+    top: 0;
+    left: 0;
+    overflow-x: hidden;
+    padding: 20px 10px;
+    color: var(--ivory-2);
+    background: linear-gradient(180deg, #2b2015 0%, #1c140d 100%);
+    border-right: 2px solid rgba(212, 175, 55, 0.25);
+    box-shadow: 2px 0 12px rgba(0, 0, 0, 0.4);
+}
+
+.sidebar-heading {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: rgba(212, 175, 55, 0.85);
+    margin: 6px 4px 12px 4px;
+}
+
+.player-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 0 4px;
+}
+
+.player {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    background: rgba(255, 255, 255, 0.03);
+    transition: background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.player-active {
+    background: linear-gradient(180deg, rgba(212, 175, 55, 0.16), rgba(212, 175, 55, 0.06));
+    border-color: rgba(212, 175, 55, 0.55);
+    box-shadow: 0 0 18px rgba(212, 175, 55, 0.25);
+}
+
+.avatar-wrap {
+    position: relative;
+    flex: 0 0 64px;
+    width: 64px;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    z-index: 1;
+    border: 2px solid var(--ivory);
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4);
+}
+
+.avatar-initial {
+    font-weight: bold;
+    font-size: 1.25rem;
+    line-height: 1;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+/* turn timer ring around the active player's avatar (starts at 12 o'clock) */
+.timer-ring {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+    z-index: 0;
+}
+
+.timer-circle {
+    transition: stroke-dashoffset 1s ease;
+}
+
+.player-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    flex: 1;
+}
+
+.username {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--ivory);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.player-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.78rem;
+    color: rgba(236, 227, 204, 0.72);
+}
+
+.timer-num {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--gold);
+}
+
+/* pulse when the turn is about to time out */
+.timer-low {
+    animation: timer-pulse 1s ease-in-out infinite;
+}
+
+.timer-low.timer-num {
+    color: #ff5544;
+}
+
+@keyframes timer-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+}
+
+.seat-empty {
+    font-size: 0.85rem;
+    color: rgba(236, 227, 204, 0.5);
+    text-align: center;
+    padding: 14px 10px;
+    border: 1px dashed rgba(212, 175, 55, 0.3);
+    border-radius: 12px;
+}
+
+.pool-counter {
+    margin: 18px 8px 0 8px;
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid rgba(212, 175, 55, 0.3);
+    border-radius: 12px;
+}
+
+.pool-label {
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: rgba(236, 227, 204, 0.7);
+}
+
+.pool-num {
+    font-family: cheva, sans-serif;
+    font-size: 1.4rem;
+    font-weight: bold;
+    color: var(--gold);
+}
+
+/* ---------- lobby / join pages ---------- */
+
+.lobby-card {
+    background: linear-gradient(180deg, #2e2318 0%, #201810 100%);
+    border: 1px solid rgba(212, 175, 55, 0.3);
+    border-radius: 16px;
+    padding: 2rem 2.5rem;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+    color: var(--ivory-2);
+}
+
+.lobby-card .form-label {
+    color: var(--ivory-2);
+}
+
+.lobby-card .form-control {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(212, 175, 55, 0.35);
+    color: var(--ivory);
+}
+
+.lobby-card .form-control::placeholder {
+    color: rgba(236, 227, 204, 0.45);
+}
+
+.lobby-card .form-control:focus {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: var(--gold);
+    box-shadow: 0 0 0 0.2rem rgba(212, 175, 55, 0.25);
+    color: var(--ivory);
+}
+
+.lobby-card select.form-control option {
+    color: #222;
+    background: #fff;
+}
+
+.lobby-card .btn {
+    box-shadow: none;
+}
+
+.lobby-card .btn-primary {
+    background: var(--gold);
+    border-color: var(--gold);
+    color: #2a1f08;
+}
+
+.lobby-card .btn-primary:hover,
+.lobby-card .btn-primary:focus {
+    background: #e6c65a;
+    border-color: #e6c65a;
+    color: #2a1f08;
+}
+
+.lobby-card .btn-outline-primary {
+    color: var(--gold);
+    border-color: var(--gold);
+}
+
+.lobby-card .btn-outline-primary:hover,
+.lobby-card .btn-outline-primary:focus {
+    background: var(--gold);
+    border-color: var(--gold);
+    color: #2a1f08;
+}
+
+.lobby-card .btn-outline-success {
+    color: #9fd68f;
+    border-color: #6fae5f;
+}
+
+.lobby-card .btn-outline-success:hover,
+.lobby-card .btn-outline-success:focus {
+    background: #4f8f3f;
+    border-color: #4f8f3f;
+    color: #fff;
+}
+
+.lobby-card .btn-success {
+    background: #4f8f3f;
+    border-color: #4f8f3f;
+    color: #fff;
+}
+
+.lobby-card .btn-success:hover,
+.lobby-card .btn-success:focus {
+    background: #5da34c;
+    border-color: #5da34c;
+    color: #fff;
+}

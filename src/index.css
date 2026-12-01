@@ -15,30 +15,17 @@ code {
 @font-face {
   font-family: 'ramadan';
   src: local('ramadan'), url(./fonts/AwalRamadhan-0WlyX.otf) format('opentype');
+  font-display: swap;
 }
 
 @font-face {
   font-family: 'zanzabar';
   src: local('zanzabar'), url(./fonts/Zanzabar-0wK9.ttf) format('truetype');
+  font-display: swap;
 }
 
 @font-face {
   font-family: 'cheva';
   src: local('cheva'), url(./fonts/ChevadisplayRegular-1G5ve.otf) format('truetype');
-}
-
-div.navbar span {
-  color: darkolivegreen;
-  font-family: ramadan;
-  font-size: 2rem;
-  text-decoration: none
-}
-
-div.navbar {
-  padding-top: 1rem;
-  padding-bottom: 0rem;
-}
-
-div.navbar a:hover, a:visited, a:link, a:active {
-  text-decoration: none;
+  font-display: swap;
 }
