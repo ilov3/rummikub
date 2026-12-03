@@ -25,9 +25,12 @@ function tileClassNames(isSelected, isDragging, isValid, newlyAdded) {
 function TilePreview({tile, isSelected, isDragging, isValid, newlyAdded}) {
     if (!tile) return null
     let val = isJoker(tile) ? <FontAwesomeIcon icon={faSmileBeam}/> : getTileValue(tile)
+    // Jokers are physical tiles too (one red, one black), so they use their own
+    // color class instead of a shared gold joker style — that keeps the two
+    // jokers distinguishable on the board and in the rack.
     return (
         <div className={tileClassNames(isSelected, isDragging, isValid, newlyAdded)}>
-            <div className={"tile-text " + (isJoker(tile) ? "tile-joker" : "tile-" + COLORS[getTileColor(tile)])}>{val}</div>
+            <div className={"tile-text tile-" + COLORS[getTileColor(tile)]}>{val}</div>
         </div>
     )
 }

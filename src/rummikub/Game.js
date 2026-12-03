@@ -54,8 +54,15 @@ const Rummikub = {
     // boardgame.io's Local transport only instantiates bots when the game exposes an
     // `ai` section, so this hook must exist. The bot itself does not use it: the AI is
     // the ILP solver (see ai/SolverBot.js), which plans a whole turn at once.
+    //
+    // `pacing` makes the bot's multi-move turns look human: it pauses before planning
+    // ("think") and between the steps of a queued plan (ranges in ms, randomised;
+    // maxTotalMs caps the pauses of one turn). SolverBot reads this from the game
+    // object the Local transport passes to bot constructors; unit tests build the bot
+    // without a game, so they run without timers.
     ai: {
         enumerate: () => [],
+        pacing: {thinkMs: [500, 1000], stepMs: [250, 500], maxTotalMs: 6000},
     },
     phases: {
         playersJoin: {

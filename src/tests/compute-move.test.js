@@ -1,5 +1,5 @@
-import {computeMoveResult} from '../rummikub/moves.js';
-import {getPreviewPositions} from '../rummikub/boardUtil.js';
+import {computeMoveResult, getMovingIds} from '../rummikub/moves.js';
+import {getPreviewPatch, getPreviewPositions} from '../rummikub/boardUtil.js';
 import {buildTileObj} from '../rummikub/util.js';
 import {BOARD_COLS, BOARD_GRID_ID, COLOR, HAND_COLS, HAND_GRID_ID, HAND_ROWS} from '../rummikub/constants.js';
 
@@ -405,5 +405,38 @@ describe('getPreviewPositions', () => {
         expect(preview[R(1)]).toMatchObject({row: 0, col: 1});
         expect(preview[R(2)]).toMatchObject({row: 0, col: 2});
         expect(JSON.stringify(G)).toEqual(before);
+    });
+});
+
+describe('getPreviewPatch', () => {
+    const G = makeG([handPos(R(1), 0, 0), handPos(R(2), 0, 1), handPos(R(3), 0, 2)]);
+
+    test('is exactly the computeMoveResult patch of the hover', () => {
+        const hover = {col: 0, row: 0, gridId: HAND_GRID_ID, dragId: R(3)};
+        expect(getPreviewPatch(G, ctx, '0', hover, [R(3)]))
+            .toEqual(computeMoveResult(G, ctx, '0', R(3), 0, 0, HAND_GRID_ID, [R(3)]));
+    });
+
+    test('is null without a hover or when the move is invalid', () => {
+        expect(getPreviewPatch(G, ctx, '0', {}, [])).toBeNull();
+        expect(getPreviewPatch(G, ctx, '0', {col: 0, row: 0, gridId: HAND_GRID_ID}, [])).toBeNull();
+        const hover = {col: 0, row: 0, gridId: BOARD_GRID_ID, dragId: R(1)};
+        expect(getPreviewPatch(G, {currentPlayer: '1', phase: 'play'}, '0', hover, [R(1)])).toBeNull();
+    });
+});
+
+describe('getMovingIds', () => {
+    test('a grabbed tile outside the selection moves alone', () => {
+        expect(getMovingIds(R(1), [R(2), R(3)])).toEqual([R(1)]);
+        expect(getMovingIds(R(1), [])).toEqual([R(1)]);
+        expect(getMovingIds(R(1), undefined)).toEqual([R(1)]);
+    });
+
+    test('a grabbed tile inside the selection moves the whole selection', () => {
+        expect(getMovingIds(R(2), [R(1), R(2), R(3)])).toEqual([R(1), R(2), R(3)]);
+    });
+
+    test('mixed id types match and duplicates are dropped', () => {
+        expect(getMovingIds(String(R(2)), [R(1), R(2), String(R(2))])).toEqual([R(1), R(2)]);
     });
 });

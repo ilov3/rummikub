@@ -35,9 +35,21 @@
     /* layout: one sizing model for board, hand and drag ghosts */
     --sidebar-w: clamp(230px, 14vw, 300px);   /* wide enough for avatar + name + timer meta */
     --rows-total: 11;             /* BOARD_ROWS + HAND_ROWS */
-    --chrome-h: 320px;            /* navbar + frame margins + button row (clamps cells on tall-wide screens) */
+    --chrome-h: 280px;            /* navbar + frame margins + button row (clamps cells on short screens) */
     --tile-ratio: 1.45;           /* tile height / width */
-    --cell-w: min(2.2vw, calc((100vh - var(--chrome-h)) / var(--rows-total) / var(--tile-ratio)));
+    --board-cols: 32;             /* must match BOARD_COLS in constants.js */
+    --board-rows: 9;              /* must match BOARD_ROWS in constants.js */
+    --board-frame-cols: calc(var(--board-cols) + 1.2); /* + .board-frame padding (0.5) and border (0.7) */
+    /* --cell-w is the smallest of three caps:
+       - 2.4vw: the desired on-screen size,
+       - available width next to the fixed sidebar (keeps the 32-column frame from
+         overflowing narrow viewports),
+       - available height for BOARD_ROWS + HAND_ROWS (keeps everything above the fold). */
+    --cell-w: min(
+        2.4vw,
+        calc((100vw - var(--sidebar-w) - 16px) / var(--board-frame-cols)),
+        calc((100vh - var(--chrome-h)) / var(--rows-total) / var(--tile-ratio))
+    );
     --cell-h: calc(var(--cell-w) * var(--tile-ratio));
     --tile-gap: calc(var(--cell-w) * 0.06);
     --tile-w: calc(var(--cell-w) - var(--tile-gap));
@@ -89,6 +101,8 @@ div.navbar a:hover, a:visited, a:link, a:active {
 }
 
 .board-frame {
+    position: relative;   /* anchor for .presence-layer (a sibling of the grids, never
+                             an ancestor of .tile-drag-layer) */
     width: fit-content;
     margin: 1.5vh auto 0 auto;
     padding: calc(var(--cell-w) * 0.25);
@@ -133,6 +147,52 @@ div.navbar a:hover, a:visited, a:link, a:active {
     box-shadow:
         inset 0 0 0 2px var(--gold),
         inset 0 0 12px rgba(212, 175, 55, 0.4);
+}
+
+/* ---------- presence: other players' cursors ---------- */
+
+/* Covers exactly the cell grid inside the wooden frame (same padding as the grid),
+   clips cursors to the felt and never intercepts pointer events. Deliberately has no
+   transform/filter (see the positioning rules at the top of this file); the transition
+   lives on the .presence-cursor leaf. */
+.presence-layer {
+    position: absolute;
+    left: calc(var(--cell-w) * 0.25);
+    top: calc(var(--cell-w) * 0.25);
+    width: calc(var(--cell-w) * var(--board-cols));
+    height: calc(var(--cell-h) * var(--board-rows));
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 50;   /* under .tile-drag-layer (fixed, z-index 100) */
+}
+
+.presence-cursor {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    transition: left 90ms linear, top 90ms linear;
+    visibility: hidden;
+}
+
+.presence-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 2px solid var(--ivory);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+    flex: 0 0 auto;
+}
+
+.presence-name {
+    font-family: cheva, 'Segoe UI', sans-serif;
+    font-size: 11px;
+    line-height: 1;
+    padding: 2px 7px;
+    border-radius: 999px;
+    color: #fff;
+    white-space: nowrap;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
 }
 
 /* ---------- tiles ---------- */
@@ -186,9 +246,8 @@ svg.fa-smile-beam {
     color: var(--n-orange);
 }
 
-.tile-joker {
-    color: var(--gold);
-}
+/* no .tile-joker rule: the red and black jokers use .tile-red / .tile-black
+   (their physical colors) so the two are distinguishable in the UI */
 
 .tile-clickable, .tile-set-clickable {
     cursor: pointer;

@@ -10,9 +10,13 @@ import {extractSeqs, isBoardHasNewTiles, isBoardValid} from "../moveValidation";
 import {buildGridsFromTilePositions, getSecTs, isSequenceValid} from "../util";
 import TileDragLayer from "./TileDragLayer";
 import GameOverModal from "./GameOverModal";
-import {handleTileSelection, handleLongPress, getPreviewPositions} from "../boardUtil";
+import {handleTileSelection, handleLongPress, getPreviewPatch} from "../boardUtil";
 import DragContext from "./DragContext";
 import _ from "lodash";
+import {getMovingIds} from "../moves";
+import {usePresence} from "../presence/usePresence";
+import {buildRemoteDragView} from "../presence/remoteDragView";
+import PresenceLayer from "./PresenceLayer";
 
 // Must be rendered inside the DndProvider. Tracks the dragged tile (published
 // via DragContext so grids can keep its node mounted) and clears the hover
@@ -57,7 +61,7 @@ const DragTracker = function ({G, clearHover, children}) {
     );
 }
 
-const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, events, onPlayAgain}) {
+const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, events, onPlayAgain, presenceEnabled = true}) {
     console.log('RENDER BOARD')
     const [recentlyDrawnTiles, setRecentlyDrawnTiles] = useState([]);
 
@@ -210,15 +214,51 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
     </button>)
     // While a drag hovers over a drop target, render the exact post-drop
     // layout so the player sees where tiles will shift before dropping.
-    const renderPositions = useMemo(
-        () => getPreviewPositions(G, ctx, playerID, hoverPosition, state.selectedTiles),
+    const previewPatch = useMemo(
+        () => getPreviewPatch(G, ctx, playerID, hoverPosition, state.selectedTiles),
         [G, ctx, playerID, hoverPosition, state.selectedTiles])
+
+    // Live presence: other players' cursors and the drag previews they broadcast.
+    // Practice passes presenceEnabled={false} (no socket at all).
+    const boardFrameRef = useRef(null)
+    const playerName = useMemo(() => {
+        const me = (matchData || []).find((p) => String(p.id) === String(playerID))
+        return me && me.name ? me.name : `Player ${playerID}`
+    }, [matchData, playerID])
+    const {remoteDrags, api: presenceApi} = usePresence({
+        enabled: presenceEnabled && !!matchID,
+        matchID,
+        playerID,
+        name: playerName,
+    })
+    const remoteView = useMemo(
+        () => buildRemoteDragView(G.tilePositions, remoteDrags),
+        [G.tilePositions, remoteDrags])
+    const remoteMovingIds = useMemo(() => [...remoteView.ghostIds], [remoteView])
+
+    // What we broadcast about our own drag: the ids that move and the patch they land
+    // on (hand-grid cells are dropped by the receiver — a rack stays private).
+    const localDrag = useMemo(() => {
+        if (!previewPatch || !hoverPosition || hoverPosition.dragId == null) return null
+        const patch = {}
+        for (const [id, pos] of Object.entries(previewPatch)) {
+            if (pos) patch[id] = {gridId: pos.gridId, row: pos.row, col: pos.col}
+        }
+        return {ids: getMovingIds(hoverPosition.dragId, state.selectedTiles).map(String), patch}
+    }, [previewPatch, hoverPosition, state.selectedTiles])
+
+    // Remote drags first, the local preview last: only the current player can drag
+    // board tiles, so the two can never really overlap.
+    const renderPositions = useMemo(() => {
+        const base = remoteView.positions
+        return previewPatch ? {...base, ...previewPatch} : base
+    }, [remoteView, previewPatch])
     const {
         board,
         hands
     } = buildGridsFromTilePositions(renderPositions, ctx.numPlayers);
 
-    const boardGrid = (<div className="board-frame">
+    const boardGrid = (<div className="board-frame" ref={boardFrameRef}>
         <GridContainer
             rows={BOARD_ROWS}
             cols={BOARD_COLS}
@@ -234,7 +274,11 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
             handleLongPress={handleLongPressCb}
             onLongPressMouseUp={onLongPressMouseUp}
             setHoverPosition={setHoverPositionCb}
-        /></div>)
+            remoteMovingIds={remoteMovingIds}
+        />
+        {presenceEnabled && matchID &&
+            <PresenceLayer containerRef={boardFrameRef} api={presenceApi} localDrag={localDrag}/>}
+    </div>)
 
     const handGrid = (
         <div className="rack-frame">
@@ -270,9 +314,12 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
         />
     )
 
-    // todo finish and check
+    // The draw/end toggle describes THIS player's pending move, so the board's tmp
+    // tiles only count while it is this player's turn: the opponent's hand-to-board
+    // moves must not flip an inactive player's (disabled) Draw button into End.
+    const hasMyNewTiles = ctx.currentPlayer === playerID && isBoardHasNewTiles(G)
     let drawOrEnd
-    if (G.tilesPool.length > 0 && !isBoardHasNewTiles(G)) {
+    if (G.tilesPool.length > 0 && !hasMyNewTiles) {
         drawOrEnd = drawBut
     } else {
         drawOrEnd = endBut

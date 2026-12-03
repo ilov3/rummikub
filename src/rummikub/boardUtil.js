@@ -153,18 +153,26 @@ function handleLongPress(G, playerID, setState, longPressTimeoutId, tileId, time
 // Returns G.tilePositions (same reference) when there is no hover or the
 // move would be invalid.
 function getPreviewPositions(G, ctx, playerID, hoverPosition, selectedTiles) {
-    if (!hoverPosition || hoverPosition.gridId == null || hoverPosition.dragId == null) {
-        return G.tilePositions;
-    }
-    const patch = computeMoveResult(
-        G, ctx, playerID, hoverPosition.dragId,
-        hoverPosition.col, hoverPosition.row, hoverPosition.gridId, selectedTiles);
+    const patch = getPreviewPatch(G, ctx, playerID, hoverPosition, selectedTiles);
     if (patch === null) return G.tilePositions;
     return {...G.tilePositions, ...patch};
+}
+
+// The patch itself (what moves where), without merging it: the live preview uses it
+// to render, and multiplayer presence broadcasts it to the other players so they see
+// the same drag.
+function getPreviewPatch(G, ctx, playerID, hoverPosition, selectedTiles) {
+    if (!hoverPosition || hoverPosition.gridId == null || hoverPosition.dragId == null) {
+        return null;
+    }
+    return computeMoveResult(
+        G, ctx, playerID, hoverPosition.dragId,
+        hoverPosition.col, hoverPosition.row, hoverPosition.gridId, selectedTiles);
 }
 
 export {
     handleTileSelection,
     handleLongPress,
     getPreviewPositions,
+    getPreviewPatch,
 }

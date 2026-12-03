@@ -2,6 +2,7 @@ import GridSlot from "./GridSlot";
 import React from "react";
 import {Tile, TilePreview} from "./Tile.jsx";
 import {useDraggedTile} from "./DragContext";
+import {getMovingIds} from "../moves";
 
 // Cell sizes come from theme.css (--cell-w / --cell-h) so the grid, the tiles
 // and the drag-layer ghosts all share one sizing model.
@@ -38,7 +39,8 @@ const GridContainer = function ({
                                      handleLongPress,
                                      handleTileSelection,
                                      setHoverPosition,
-                                     newlyAdded
+                                     newlyAdded,
+                                     remoteMovingIds
                                  }) {
     // tiles2dArray is the render source: the live drag preview while hovering a
     // drop target, otherwise the real positions. dragOrigin is the cell where
@@ -61,12 +63,12 @@ const GridContainer = function ({
     });
 
     // The tiles that will move with the drag (the whole selection when the
-    // grabbed tile is part of one), matching moveTiles' own rule.
+    // grabbed tile is part of one), matching moveTiles' own rule. Remote players'
+    // in-flight drags are ghosted the same way, without being draggable.
     const movingIds = draggedTileId
-        ? (selectedTiles.length > 0 && selectedTiles.some(id => String(id) === String(draggedTileId))
-            ? selectedTiles.map(String)
-            : [draggedTileId])
-        : null;
+        ? getMovingIds(draggedTileId, selectedTiles).map(String)
+        : [];
+    const movingSet = new Set([...movingIds, ...(remoteMovingIds || []).map(String)]);
 
     let gridItems = []
     let key = 0
@@ -90,7 +92,7 @@ const GridContainer = function ({
                     hidden={!tile || String(tile) !== String(draggedTileId)}
                 />];
                 if (tile && String(tile) !== String(draggedTileId)) {
-                    if (movingIds.includes(String(tile))) {
+                    if (movingSet.has(String(tile))) {
                         // Another moving tile landing here: a ghost too.
                         children.push(<TilePreview key={tile} tile={tile} isDragging/>);
                     } else {
@@ -99,7 +101,7 @@ const GridContainer = function ({
                 }
                 gridItem = children;
             } else if (tile) {
-                if (movingIds && movingIds.includes(String(tile))) {
+                if (movingSet.has(String(tile))) {
                     // Destination cell of a moving tile: a non-draggable ghost.
                     gridItem = [<TilePreview key={tile} tile={tile} isDragging/>];
                 } else {

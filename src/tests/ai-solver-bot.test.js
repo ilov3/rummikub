@@ -1,8 +1,28 @@
 import {SolverBot} from '../rummikub/ai/SolverBot.js';
 import {buildTileObj} from '../rummikub/util.js';
 import {HAND_GRID_ID, BOARD_GRID_ID, COLOR} from '../rummikub/constants.js';
+import {computeMoveResult} from '../rummikub/moves.js';
 
 const R = (v, variant = 0) => buildTileObj(v, COLOR.red, variant);
+
+// Apply a returned action to the test state the way the real move handlers would
+// (enough for SolverBot's effect verification, which is what tells it a step landed).
+function applyAction(state, action) {
+    const {payload} = action;
+    if (payload.type === 'moveTiles') {
+        const [col, row, gridId, tileIdObj, selected] = payload.args;
+        const patch = computeMoveResult(
+            state.G, state.ctx, payload.playerID, tileIdObj.id, col, row, gridId, selected,
+        );
+        expect(patch).not.toBeNull();
+        Object.assign(state.G.tilePositions, patch);
+    } else {
+        // drawTile / endTurn always end the turn.
+        state.ctx.turn += 1;
+        state.ctx.currentPlayer = state.ctx.currentPlayer === '1' ? '0' : '1';
+    }
+    state._stateID += 1;
+}
 
 function makeState(handTiles, currentPlayer, firstMoveDone, phase = 'play') {
     const tilePositions = {};
@@ -67,6 +87,7 @@ describe('SolverBot', () => {
         });
         tilePositions[R(6, 1)] = {id: R(6, 1), row: 0, col: 0, gridId: HAND_GRID_ID, playerID: '1'};
         const state = {
+            _stateID: 0,
             G: {
                 timePerTurn: 60000,
                 tilesPool: [buildTileObj(9, COLOR.blue, 0)],
@@ -76,7 +97,7 @@ describe('SolverBot', () => {
                 gameStateStack: [], redoMoveStack: [], lastCircle: [], recentlyDrawnTiles: [],
                 botSeats: ['1'],
             },
-            ctx: {currentPlayer: '1', phase: 'play', gameover: undefined, numPlayers: 2},
+            ctx: {currentPlayer: '1', phase: 'play', gameover: undefined, numPlayers: 2, turn: 1},
         };
 
         const first = (await bot.play(state, '1')).action;
@@ -84,11 +105,13 @@ describe('SolverBot', () => {
         // The plan is a multi-move: the bot holds the remaining actions and replays them
         // from its queue without consulting the planner.
         expect(bot.pending.length).toBeGreaterThan(0);
+        applyAction(state, first);
         const queued = bot.pending.length;
         for (let i = 0; i < queued; i++) {
             const {action} = await bot.play(state, '1');
             expect(action.type).toBe('MAKE_MOVE');
             expect(action.payload.playerID).toBe('1');
+            applyAction(state, action);
         }
         expect(bot.pending.length).toBe(0);
     });

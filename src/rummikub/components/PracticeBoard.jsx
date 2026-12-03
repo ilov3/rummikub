@@ -19,6 +19,8 @@ const PracticeBoard = function (props) {
             matchData={matchData}
             matchID={props.matchID}
             onPlayAgain={props.onPlayAgain}
+            // Practice is a local match: no presence socket, no remote cursors.
+            presenceEnabled={false}
         />
     );
 };

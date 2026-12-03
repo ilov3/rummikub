@@ -112,6 +112,24 @@ function placementFlags(G, ctx, playerID, tileId, destGridId) {
     return null
 }
 
+// The tiles that move with a drag: the whole selection when the grabbed tile is part
+// of it, otherwise just the grabbed tile. Deduped because the same id sent twice must
+// not reserve two columns. Shared by computeMoveResult, the drag render and the
+// multiplayer drag broadcast so all three agree on what is moving.
+function getMovingIds(tileId, selectedTiles) {
+    const selected = Array.isArray(selectedTiles) ? selectedTiles : [];
+    const movingIds = selected.length > 0 && selected.some(id => String(id) === String(tileId))
+        ? selected
+        : [tileId];
+    const seen = new Set();
+    return movingIds.filter(id => {
+        const key = String(id);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
+}
+
 // Computes the result of placing a dragged block on the grid. Pure: never
 // mutates its input. Returns a patch with only the changed positions
 // (shifted tiles and the moved tiles), or null if the move is invalid.
@@ -125,18 +143,7 @@ function computeMoveResult(G, ctx, playerID, tileId, col, row, destGridId, selec
 
     // selectedTiles and tilePositions keys mix string/number ids, so
     // normalize to strings for membership checks
-    const selected = Array.isArray(selectedTiles) ? selectedTiles : [];
-    let movingIds = selected.length > 0 && selected.some(id => String(id) === String(tileId))
-        ? selected
-        : [tileId]
-    // dedupe: the same id sent twice must not reserve extra columns
-    const seen = new Set();
-    movingIds = movingIds.filter(id => {
-        const key = String(id);
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-    });
+    const movingIds = getMovingIds(tileId, selectedTiles)
     const movingKeySet = new Set(movingIds.map(String))
 
     // Reject placements outside the destination grid
@@ -323,6 +330,7 @@ export {
     endTurn,
     moveTiles,
     computeMoveResult,
+    getMovingIds,
     validatePlayerMove,
     onTurnBegin,
     onTurnEnd,
