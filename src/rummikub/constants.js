@@ -1,7 +1,7 @@
 const IS_DEV = process.env.NODE_ENV === 'development'
 console.debug('DEV ENV:', IS_DEV)
 const HAND_ROWS = IS_DEV ? 2 : 2
-const BOARD_ROWS = 9
+const BOARD_ROWS = 11
 const HAND_COLS = 22
 const TILES_TO_DRAW = parseInt(process.env.REACT_APP_TILES_TO_DRAW)
 const FIRST_MOVE_SCORE_LIMIT = parseInt(process.env.REACT_APP_FIRST_MOVE_SCORE_LIMIT)
