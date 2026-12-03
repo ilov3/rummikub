@@ -7,7 +7,7 @@ import {
 } from "../constants";
 import Sidebar from "./Sidebar";
 import {extractSeqs, isBoardHasNewTiles, isBoardValid} from "../moveValidation";
-import {buildGridsFromTilePositions, getSecTs, isSequenceValid} from "../util";
+import {buildGridsFromTilePositions, getHandsTilesGrid, getSecTs, isSequenceValid} from "../util";
 import TileDragLayer from "./TileDragLayer";
 import GameOverModal from "./GameOverModal";
 import {handleTileSelection, handleLongPress, getPreviewPatch} from "../boardUtil";
@@ -258,13 +258,20 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
         hands
     } = buildGridsFromTilePositions(renderPositions, ctx.numPlayers);
 
+    // The game-over summary must show the real racks, not this client's drag
+    // preview or a remote ghost, so it reads G directly (same source as the
+    // server's checkGameOver scoring).
+    const finalHands = useMemo(
+        () => (ctx.gameover ? getHandsTilesGrid(G, ctx.numPlayers) : null),
+        [ctx.gameover, G.tilePositions, ctx.numPlayers])
+
     const boardGrid = (<div className="board-frame" ref={boardFrameRef}>
         <GridContainer
             rows={BOARD_ROWS}
             cols={BOARD_COLS}
             tiles2dArray={board}
             gridId={BOARD_GRID_ID}
-            canDnD={ctx.currentPlayer === playerID}
+            canDnD={ctx.currentPlayer === playerID && !ctx.gameover}
             moveTiles={moveTilesUseCb}
             highlightTiles={showInvalidTiles}
             validTiles={validTiles}
@@ -286,7 +293,7 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
                        cols={HAND_COLS}
                        tiles2dArray={hands[playerID]}
                        gridId={HAND_GRID_ID}
-                       canDnD={true}
+                       canDnD={!ctx.gameover}
                        highlightTiles={false}
                        moveTiles={moveTilesUseCb}
                        selectedTiles={state.selectedTiles}
@@ -335,6 +342,7 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
                     matchId={matchID}
                     playerID={playerID}
                     matchData={matchData}
+                    hands={finalHands}
                     onPlayAgain={onPlayAgain}
                 />}
 

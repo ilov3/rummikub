@@ -13,6 +13,7 @@
 }
 
 .gameover-modal {
+  position: relative;
   background: linear-gradient(180deg, #2e2318 0%, #201810 100%);
   border-radius: 20px;
   padding: 2rem 3rem;
@@ -21,20 +22,72 @@
     0 0 40px rgba(212, 175, 55, 0.25),
     0 20px 60px rgba(0, 0, 0, 0.6);
   border: 2px solid var(--gold);
-  max-width: 600px;
+  max-width: 640px;
   width: 90%;
+  max-height: 88vh;
+  overflow-y: auto;
   color: var(--ivory-2);
+}
+
+.gameover-close {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.8rem;
+  width: 2.1rem;
+  height: 2.1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(212, 175, 55, 0.5);
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--ivory-2);
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.gameover-close:hover {
+  background: rgba(212, 175, 55, 0.25);
+  color: var(--gold);
+}
+
+/* Floating button left behind when the dialog is closed, so the final board
+   can be reviewed and the results reopened. */
+.gameover-reopen {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 1000;
+  background: linear-gradient(180deg, #f9c74f 0%, #e0a52e 100%);
+  border: none;
+  padding: 0.7rem 1.2rem;
+  border-radius: 10px;
+  font-size: 1rem;
+  cursor: pointer;
+  color: #3a2a05;
+  font-weight: bold;
+  box-shadow: 0 4px 0 #9c7414, 0 2px 8px rgba(0, 0, 0, 0.4);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.gameover-reopen:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 #9c7414, 0 3px 10px rgba(0, 0, 0, 0.5);
 }
 
 .gameover-title {
   font-size: 1.8rem;
   margin-bottom: 1rem;
   color: var(--gold);
+  padding-right: 1.5rem;
+  padding-left: 1.5rem;
 }
 
 .gameover-points {
   font-size: 1.2rem;
-  margin-bottom: 2rem;
+  margin-bottom: 1.5rem;
   color: var(--ivory-2);
 }
 
@@ -61,19 +114,96 @@
   box-shadow: 0 2px 0 #7d5c10, 0 1px 4px rgba(0, 0, 0, 0.3);
 }
 
+.gameover-button-secondary {
+  background: linear-gradient(180deg, #4a3a28 0%, #33261a 100%);
+  color: var(--ivory-2);
+  box-shadow: 0 4px 0 #1b130c, 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.gameover-button-secondary:hover {
+  box-shadow: 0 6px 0 #1b130c, 0 3px 10px rgba(0, 0, 0, 0.5);
+}
+
+.gameover-actions {
+  display: flex;
+  gap: 0.8rem;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
+}
+
 .gameover-score-list {
   list-style: none;
   padding: 0;
   margin: 1em 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
 }
 
 .gameover-score-item {
-  margin: 0.35em 0;
+  margin: 0;
+  padding: 0.6rem 0.9rem;
   font-size: 1.1em;
   color: var(--ivory-2);
+  text-align: left;
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(212, 175, 55, 0.18);
+  border-radius: 12px;
 }
 
-.gameover-score-item:first-child {
+.gameover-score-item.is-winner {
+  border-color: rgba(212, 175, 55, 0.6);
+  background: rgba(212, 175, 55, 0.12);
   color: var(--gold);
   font-weight: bold;
+}
+
+.gameover-score-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.gameover-player-points {
+  white-space: nowrap;
+  color: var(--ok);
+}
+
+.gameover-player-points.is-negative {
+  color: var(--bad);
+}
+
+.gameover-remaining {
+  margin-top: 0.4rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.gameover-remaining-label {
+  font-size: 0.85em;
+  font-weight: normal;
+  color: var(--ivory-2);
+  opacity: 0.8;
+}
+
+.gameover-remaining-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  /* The shared tile sizing model comes from theme.css; shrink it for the
+     compact rack preview inside the dialog. */
+  --tile-w: 22px;
+  --tile-h: 30px;
+}
+
+.gameover-remaining-tiles .tile-text {
+  font-size: 13px;
+}
+
+.gameover-remaining-tiles svg.fa-smile-beam {
+  font-size: 11px;
 }
