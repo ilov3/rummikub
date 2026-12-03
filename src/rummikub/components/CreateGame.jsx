@@ -14,10 +14,15 @@ const CreateGameForm = function () {
     const [numPlayers, setNumPlayers] = useState(IS_DEV ? '2' : '4')
     const [matchID, setMatchID] = useState('')
     const [timePerTurn, setTimePerTurn] = useState(IS_DEV ? '30' : '30')
+    const [addBot, setAddBot] = useState(false)
+    const seatCount = parseInt(numPlayers, 10) || 2
 
     function onGameCreate(event) {
         event.preventDefault();
-        client.createGame(numPlayers, timePerTurn).then(
+        // The AI plays the last seat; the creator always keeps seat 0. The bot host
+        // on the game server claims that seat and plays it (see serverBot/botHost.js).
+        const botSeats = addBot ? [String(seatCount - 1)] : []
+        client.createGame(numPlayers, timePerTurn, botSeats).then(
             (id) => {
                 let matchLink = `${LOBBY_SERVER_PROTO}://${FRONTEND_ADDR}/join-match/${id}`
                 copyToClipboard(matchLink)
@@ -76,6 +81,13 @@ const CreateGameForm = function () {
                     ))}
                     {IS_DEV && <option>3600</option>}
                 </Form.Control>
+            </Form.Group>
+            <Form.Group controlId="addBot">
+                <Form.Check
+                    type="checkbox"
+                    checked={addBot}
+                    onChange={(e) => setAddBot(e.target.checked)}
+                    label={`Add an AI opponent (${seatCount - 1} human${seatCount - 1 === 1 ? '' : 's'} + 1 bot)`}/>
             </Form.Group>
             <Button onClick={onGameCreate}
                     disabled={!username || !numPlayers}

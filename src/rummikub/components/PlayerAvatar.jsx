@@ -7,7 +7,7 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 const LOW_TIME_SECONDS = 5;
 
 // timeLeft is in milliseconds (see useTurnTimer / getSecTs).
-const PlayerAvatarWithTimer = ({name, tiles, isActive, timeLeft, totalTime, showTurnTimer}) => {
+const PlayerAvatarWithTimer = ({name, tiles, isActive, timeLeft, totalTime, showTurnTimer, isBot}) => {
     // Initialize from props (not in an effect) so the first render already shows
     // the correct ring position instead of animating from empty.
     const [dashOffset, setDashOffset] = useState(() =>
@@ -67,7 +67,7 @@ const PlayerAvatarWithTimer = ({name, tiles, isActive, timeLeft, totalTime, show
                 </div>
             </div>
             <div className="player-info">
-                <span className="username">{name}</span>
+                <span className="username">{isBot ? '🤖 ' : ''}{name}</span>
                 <span className="player-meta">
                     <span className="meta-tiles">{tiles} tiles</span>
                     {showTimer && (

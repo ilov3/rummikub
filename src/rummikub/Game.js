@@ -3,6 +3,7 @@ import {getTiles} from './util.js'
 import {drawTile, endTurn, moveTiles, onPlayPhaseBegin, onTurnBegin, onTurnEnd, redo, undo} from "./moves.js";
 import {GAME_NAME, HAND_COLS, HAND_GRID_ID, HAND_ROWS, TILES_TO_DRAW} from "./constants.js";
 import {orderByColorVal, orderByValColor} from "./orderTiles.js";
+import {normalizeBotSeats} from "./botSeats.js";
 
 
 const Rummikub = {
@@ -14,9 +15,8 @@ const Rummikub = {
         let tilePositions = {}
         // Bot seats are carried in G (not ctx, which boardgame.io rebuilds). They
         // must be valid player ids; default to none so existing matches are unchanged.
-        let botSeats = ((setupData && setupData.botSeats) || [])
-            .map(String)
-            .filter((id) => Number.isInteger(Number(id)) && Number(id) >= 0 && Number(id) < ctx.numPlayers)
+        // Descriptive only — the bot host authorizes through the seat's credentials.
+        let botSeats = normalizeBotSeats(setupData && setupData.botSeats, ctx.numPlayers)
 
         for (let p = 0; p < ctx.numPlayers; p++) {
             let tilesToDraw = TILES_TO_DRAW
@@ -63,6 +63,21 @@ const Rummikub = {
     ai: {
         enumerate: () => [],
         pacing: {thinkMs: [500, 1000], stepMs: [250, 500], maxTotalMs: 6000},
+    },
+    // Validated by the lobby at match creation (a returned string becomes a 400).
+    // Only one AI seat is supported; the web UI reserves the last seat for it.
+    validateSetupData: function (setupData, numPlayers) {
+        const seats = setupData && setupData.botSeats;
+        if (seats === undefined || seats === null) return undefined;
+        if (!Array.isArray(seats)) return 'setupData.botSeats must be an array of player ids';
+        if (seats.length > 1) return 'only one AI seat is supported';
+        for (const raw of seats) {
+            const n = Number(raw);
+            if (!Number.isInteger(n) || n < 0 || n >= numPlayers) {
+                return `invalid AI seat "${raw}" for ${numPlayers} players`;
+            }
+        }
+        return undefined;
     },
     phases: {
         playersJoin: {

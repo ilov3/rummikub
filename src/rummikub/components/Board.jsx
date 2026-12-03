@@ -311,6 +311,7 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
             onTimeout={checkTimerExpired}
             hands={hands}
             tilesOnPool={G.tilesPool.length}
+            botSeats={G.botSeats}
         />
     )
 

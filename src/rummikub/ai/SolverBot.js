@@ -1,4 +1,7 @@
-import {Bot} from 'boardgame.io/ai';
+// Deep CJS path (like Game.js/moves.js): `boardgame.io/ai` is a directory import that
+// Node's ESM resolver rejects, and the same SolverBot runs in the browser and in the
+// Node bot host.
+import {Bot} from 'boardgame.io/dist/cjs/ai.js';
 import {planTurnOptimal} from './solverPlan.js';
 import {computeMoveResult} from '../moves.js';
 

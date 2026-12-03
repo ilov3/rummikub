@@ -5,6 +5,7 @@ import {copyToClipboard} from "../util";
 import GameLobbyClient from "../lobbyClient";
 import {useNavigate} from "react-router-dom";
 import _ from "lodash";
+import {normalizeBotSeats, pickFreeHumanSeat} from "../botSeats";
 
 const GameOverModal = ({gameover, matchId, playerID, matchData, onPlayAgain}) => {
     const client = new GameLobbyClient()
@@ -28,13 +29,13 @@ const GameOverModal = ({gameover, matchId, playerID, matchData, onPlayAgain}) =>
                 copyToClipboard(matchLink)
                 console.debug(result.nextMatchID)
                 client.listSeats(result.nextMatchID).then(matchData => {
-                    let seat = 0
-                    console.debug(matchData)
-                    for (let playerSeat of _.shuffle(matchData.players)) {
-                        if (!playerSeat.name) {
-                            seat = playerSeat.id
-                            break
-                        }
+                    // The next match inherits `setupData.botSeats`; never take the AI seat.
+                    const reservers = normalizeBotSeats(
+                        matchData.setupData && matchData.setupData.botSeats, matchData.players.length)
+                    const seat = pickFreeHumanSeat(_.shuffle(matchData.players), reservers)
+                    if (seat === null) {
+                        console.warn('no free human seat in the next match')
+                        return
                     }
                     client.joinGame(result.nextMatchID, username, seat).then((playerCreds) => {
                         navigate(`/match/${result.nextMatchID}`, {
@@ -42,6 +43,7 @@ const GameOverModal = ({gameover, matchId, playerID, matchData, onPlayAgain}) =>
                                 username: username,
                                 creds: playerCreds,
                                 playerID: seat,
+                                numPlayers: matchData.players.length,
                             },
                         })
                     })

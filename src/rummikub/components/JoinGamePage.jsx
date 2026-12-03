@@ -4,6 +4,7 @@ import {useState, useEffect} from "react";
 import {useNavigate, useParams} from "react-router-dom";
 import GameLobbyClient from "../lobbyClient";
 import {IS_DEV} from "../constants";
+import {isBotSeat, normalizeBotSeats, pickFreeHumanSeat} from "../botSeats";
 
 const JoinGamePage = function () {
     let {matchID} = useParams();
@@ -11,26 +12,30 @@ const JoinGamePage = function () {
     const navigate = useNavigate()
     const [username, setUsername] = useState(IS_DEV ? 'test2' : '')
     const [seats, setSeats] = useState([])
+    const [botSeats, setBotSeats] = useState([])
 
     useEffect(function () {
         client.listSeats(matchID).then((matchData) => {
             console.debug(matchData.players)
             setSeats(matchData.players)
+            setBotSeats(normalizeBotSeats(
+                matchData.setupData && matchData.setupData.botSeats, matchData.players.length))
         }, (value) => {
             setSeats([])
+            setBotSeats([])
         })
     }, [matchID])
 
     function onJoinMatch(event) {
         event.preventDefault()
         client.listSeats(matchID).then(matchData => {
-            let seat = 0
-            console.debug(matchData)
-            for (let playerSeat of matchData.players) {
-                if (!playerSeat.name) {
-                    seat = playerSeat.id
-                    break
-                }
+            const reservers = normalizeBotSeats(
+                matchData.setupData && matchData.setupData.botSeats, matchData.players.length)
+            // Never hand a reserved AI seat to a human.
+            const seat = pickFreeHumanSeat(matchData.players, reservers)
+            if (seat === null) {
+                console.warn('no free human seat in match', matchID)
+                return
             }
             client.joinGame(matchID, username, seat).then((playerCreds) => {
                 navigate(`/match/${matchID}`, {
@@ -46,6 +51,9 @@ const JoinGamePage = function () {
             console.debug(error)
         })
     }
+
+    const noSlots = seats.length > 0 && pickFreeHumanSeat(seats, botSeats) === null
+    const cannotJoin = !username || seats.length === 0 || noSlots
 
     return (
         <div className='container'>
@@ -67,17 +75,22 @@ const JoinGamePage = function () {
                             onClick={onJoinMatch}
                             variant="success"
                             type={"submit"}
-                            disabled={!username || seats.every(seat => seat.name)}>
+                            disabled={cannotJoin}>
                             Join
                         </Button>
                         <div className="mt-2">
                             {seats.length ? seats.map((seat) => {
+                                if (isBotSeat(seat.id, botSeats)) {
+                                    return <div key={seat.id} className="text-warning">
+                                        {seat.name ? `🤖 ${seat.name} (AI opponent)` : '🤖 AI opponent reserved'}
+                                    </div>
+                                }
                                 return <div key={seat.id} className="text-info">
                                     {seat.name ? `Player ${seat.name} has joined` : `${seat.id + 1} player place vacant`}
                                 </div>
                             }) : <span className="text-warning">Match not found</span>}
                         </div>
-                        {seats.every(seat => seat.name) ? <div className="text-danger">No slots left</div> : ''}
+                        {noSlots ? <div className="text-danger">No slots left</div> : ''}
                     </Form>
                 </div>
             </div>
@@ -85,4 +98,4 @@ const JoinGamePage = function () {
     )
 }
 
-export default JoinGamePage
+export default JoinGamePage;

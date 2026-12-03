@@ -4,6 +4,7 @@ import serve from 'koa-static';
 import {Rummikub} from "./rummikub/Game.js";
 import {FRONTEND_ADDR} from "./rummikub/constants.js";
 import {attachPresence} from "./rummikub/presence/attachPresence.js";
+import {attachBotHost} from "./serverBot/botHost.js";
 
 const server = Server({
     games: [Rummikub],
@@ -26,5 +27,9 @@ server.run(PORT, () => {
             next
         )
     )
-});
+}).then(() => {
+    // AI seats are played here, in the server process: a headless client talks to this
+    // same server over loopback, so the bot survives every browser tab closing.
+    attachBotHost({game: Rummikub, serverUrl: `http://localhost:${PORT}`});
+}).catch((e) => console.warn('[bot] host failed to start:', e && e.message ? e.message : e));
 

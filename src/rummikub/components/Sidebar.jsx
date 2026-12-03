@@ -3,6 +3,7 @@ import _ from "lodash";
 import {count2dArrItems} from "../util";
 import {useTurnTimer} from "../hooks/useTurnTimer";
 import PlayerAvatarWithTimer from "./PlayerAvatar";
+import {isBotSeat} from "../botSeats";
 
 const Sidebar = function ({
                                tilesOnPool,
@@ -13,7 +14,8 @@ const Sidebar = function ({
                                timePerTurn,
                                timerExpireAt,
                                onTimeout,
-                               hands
+                               hands,
+                               botSeats
                            }) {
     let showTurnTimer = matchData.length && !gameover && _.every(matchData, (item) => item.name)
     const timeLeft = useTurnTimer({
@@ -37,6 +39,7 @@ const Sidebar = function ({
                                                timeLeft={timeLeft}
                                                totalTime={timePerTurn}
                                                showTurnTimer={showTurnTimer}
+                                               isBot={isBotSeat(data.id, botSeats)}
                         ></PlayerAvatarWithTimer>
                     )
                     if (data.name) {
