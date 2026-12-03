@@ -314,7 +314,9 @@ describe('inserting into an occupied hand cell shifts the row right (WIP feature
         expect(G.tilePositions[Bl(13, 0)]).toMatchObject({row: 1, col: 0});
     });
 
-    test('inserting into the board shifts the row even though board tiles have no playerID', () => {
+    test('inserting into a board meld moves the whole meld even though board tiles have no playerID', () => {
+        // Reflow: the blue 1-2-3 run is a protected unit, so the server move must
+        // not interleave the red 1 into it (see src/tests/reflow.test.js).
         const boardPos = (tile, row, col) => ({id: tile, row, col, gridId: BOARD_GRID_ID, playerID: null, tmp: false});
         const t = {};
         t[Bl(1)] = boardPos(Bl(1), 0, 0);
@@ -326,8 +328,9 @@ describe('inserting into an occupied hand cell shifts the row right (WIP feature
         client0.moves.moveTiles(1, 0, BOARD_GRID_ID, {id: R(1)}, [R(1)]);
         const {G} = client0.getState();
         expect(G.tilePositions[R(1)]).toMatchObject({row: 0, col: 1, tmp: true});
-        expect(G.tilePositions[Bl(2)]).toMatchObject({row: 0, col: 2});
-        expect(G.tilePositions[Bl(3)]).toMatchObject({row: 0, col: 3});
+        expect(G.tilePositions[Bl(1)]).toMatchObject({row: 0, col: 3});
+        expect(G.tilePositions[Bl(2)]).toMatchObject({row: 0, col: 4});
+        expect(G.tilePositions[Bl(3)]).toMatchObject({row: 0, col: 5});
     });
 
     test('no-op drop with string ids (as produced by the UI) does not corrupt the row', () => {

@@ -10,7 +10,7 @@ import {extractSeqs, isBoardHasNewTiles, isBoardValid} from "../moveValidation";
 import {buildGridsFromTilePositions, getHandsTilesGrid, isSequenceValid} from "../util";
 import TileDragLayer from "./TileDragLayer";
 import GameOverModal from "./GameOverModal";
-import {handleTileSelection, handleLongPress, getPreviewPatch} from "../boardUtil";
+import {handleTileSelection, handleLongPress, getPreviewPlan} from "../boardUtil";
 import DragContext from "./DragContext";
 import _ from "lodash";
 import {getMovingIds} from "../moves";
@@ -219,10 +219,14 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
                              }}>Redo
     </button>)
     // While a drag hovers over a drop target, render the exact post-drop
-    // layout so the player sees where tiles will shift before dropping.
-    const previewPatch = useMemo(
-        () => getPreviewPatch(G, ctx, playerID, hoverPosition, state.selectedTiles),
+    // layout so the player sees where tiles will shift before dropping. The
+    // plan also names the stationary tiles that will move, so the UI can
+    // highlight the combinations the board is rearranging.
+    const previewPlan = useMemo(
+        () => getPreviewPlan(G, ctx, playerID, hoverPosition, state.selectedTiles),
         [G, ctx, playerID, hoverPosition, state.selectedTiles])
+    const previewPatch = previewPlan ? previewPlan.patch : null
+    const localShiftedIds = previewPlan ? previewPlan.movedIds : []
 
     // Live presence: other players' cursors and the drag previews they broadcast.
     // Practice passes presenceEnabled={false} (no socket at all).
@@ -241,6 +245,13 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
         () => buildRemoteDragView(G.tilePositions, remoteDrags),
         [G.tilePositions, remoteDrags])
     const remoteMovingIds = useMemo(() => [...remoteView.ghostIds], [remoteView])
+    // Tiles another player's drag will rearrange (their patch minus their dragged
+    // ids), highlighted like our own preview.
+    const shiftedIds = useMemo(
+        () => [...new Set([...localShiftedIds.map(String), ...remoteView.shiftedIds])],
+        [localShiftedIds, remoteView])
+    // An invalid hover gets a red tint instead of silently rendering nothing.
+    const dropInvalid = hoverPosition.gridId != null && hoverPosition.dragId != null && previewPlan === null
 
     // What we broadcast about our own drag: the ids that move and the patch they land
     // on (hand-grid cells are dropped by the receiver — a rack stays private).
@@ -288,6 +299,8 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
             onLongPressMouseUp={onLongPressMouseUp}
             setHoverPosition={setHoverPositionCb}
             remoteMovingIds={remoteMovingIds}
+            shiftedIds={shiftedIds}
+            dropInvalid={dropInvalid}
         />
         {presenceEnabled && matchID &&
             <PresenceLayer containerRef={boardFrameRef} api={presenceApi} localDrag={localDrag}/>}
@@ -309,6 +322,7 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
                        onLongPressMouseUp={onLongPressMouseUp}
                        setHoverPosition={setHoverPositionCb}
                        newlyAdded={recentlyDrawnTiles}
+                       dropInvalid={dropInvalid}
         />
         </div>
     )

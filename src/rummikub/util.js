@@ -306,6 +306,19 @@ function isSequenceValid(tiles) {
     return countSeqScore(tiles) > 0
 }
 
+// isSequenceValid is chatty (per-tile console.debug, recursive joker layout
+// search). Layout planners validate speculatively many times per hover, so they
+// use this wrapper instead of reimplementing the rules.
+function isSequenceValidQuiet(tiles) {
+    const savedDebug = console.debug
+    console.debug = () => {}
+    try {
+        return isSequenceValid(tiles)
+    } finally {
+        console.debug = savedDebug
+    }
+}
+
 function countPoints(hands, winnerIndex) {
     let points = {}
     let winnerPoints = 0
@@ -547,6 +560,7 @@ export {
     getTiles,
     isJoker,
     isSequenceValid,
+    isSequenceValidQuiet,
     tryOrderTiles,
     extractJoker,
     freezeJokerProp,

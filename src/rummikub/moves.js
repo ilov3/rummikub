@@ -1,4 +1,4 @@
-import {BOARD_COLS, BOARD_GRID_ID, BOARD_ROWS, HAND_COLS, HAND_GRID_ID, HAND_ROWS} from "./constants.js";
+import {BOARD_GRID_ID, HAND_COLS, HAND_GRID_ID, HAND_ROWS} from "./constants.js";
 import _ from "lodash";
 import {
     isBoardHasNewTiles,
@@ -20,6 +20,7 @@ import {current} from 'immer';
 import {pushTilesToGrid} from "./orderTiles.js";
 
 import {INVALID_MOVE} from 'boardgame.io/dist/cjs/core.js';
+import {computeMovePlan, getMovingIds} from "./reflow.js";
 
 
 function drawTile({G, ctx, playerID, events}, doRollback = true) {
@@ -52,126 +53,14 @@ function drawTile({G, ctx, playerID, events}, doRollback = true) {
 }
 
 
-// Board tiles have playerID null, so only the hand grid filters by player
-function isTileOnGrid(pos, gridId, playerID) {
-    return pos && pos.gridId === gridId && (gridId !== HAND_GRID_ID || pos.playerID === playerID)
-}
-
-// Dynamic shift of one row: a block landing at [startCol, startCol + by) pushes
-// each stationary tile of the row (col >= startCol, excluding skipSet) right by
-// the minimal amount needed to avoid colliding with the block or a tile pushed
-// before it. A tile sitting in free gap space never moves; relative tile order
-// is preserved. Returns null if any pushed tile would be pushed past the last
-// column of the grid. Pure: never mutates its input.
-// tilePositions may hold null entries; skipSet holds string tile ids.
-function rowShiftChanges(tilePositions, gridId, playerID, row, startCol, by, skipSet) {
-    const maxCol = gridId === HAND_GRID_ID ? HAND_COLS : BOARD_COLS;
-    const blockEnd = startCol + by;
-    const changes = {};
-    const tiles = Object.entries(tilePositions)
-        .filter(([id, pos]) =>
-            !skipSet.has(id) &&
-            isTileOnGrid(pos, gridId, playerID) &&
-            pos.row === row && pos.col >= startCol)
-        .sort((a, b) => a[1].col - b[1].col);
-    let minAllowed = blockEnd;
-    for (const [tileId, pos] of tiles) {
-        const newCol = pos.col < minAllowed ? minAllowed : pos.col;
-        if (newCol >= maxCol) return null;
-        minAllowed = newCol + 1;
-        if (newCol !== pos.col) {
-            changes[tileId] = {...pos, col: newCol};
-        }
-    }
-    return changes;
-}
-
-
-function placementFlags(G, ctx, playerID, tileId, destGridId) {
-    const currPos = G.tilePositions[tileId]
-    if (!currPos) return null
-    const fromHandToBoard = currPos.gridId === HAND_GRID_ID && destGridId === BOARD_GRID_ID
-    const fromHandToHand = currPos.gridId === HAND_GRID_ID && destGridId === HAND_GRID_ID
-    const fromBoardToBoard = currPos.gridId === BOARD_GRID_ID && destGridId === BOARD_GRID_ID
-    const fromBoardToHand = currPos.gridId === BOARD_GRID_ID && destGridId === HAND_GRID_ID && currPos.tmp
-
-    if (fromHandToBoard) {
-        if (playerID !== ctx.currentPlayer || ctx.phase === 'playersJoin') return null
-        return {tmp: true, playerID: null}
-    } else if (fromHandToHand) {
-        // only the tile's owner may rearrange their own hand
-        if (currPos.playerID !== playerID) return null
-        return {tmp: false, playerID: currPos.playerID}
-    } else if (fromBoardToBoard) {
-        if (playerID !== ctx.currentPlayer) return null
-        return {tmp: currPos.tmp, playerID: currPos.playerID}
-    } else if (fromBoardToHand) {
-        if (playerID !== ctx.currentPlayer) return null
-        return {tmp: false, playerID: playerID}
-    }
-    return null
-}
-
-// The tiles that move with a drag: the whole selection when the grabbed tile is part
-// of it, otherwise just the grabbed tile. Deduped because the same id sent twice must
-// not reserve two columns. Shared by computeMoveResult, the drag render and the
-// multiplayer drag broadcast so all three agree on what is moving.
-function getMovingIds(tileId, selectedTiles) {
-    const selected = Array.isArray(selectedTiles) ? selectedTiles : [];
-    const movingIds = selected.length > 0 && selected.some(id => String(id) === String(tileId))
-        ? selected
-        : [tileId];
-    const seen = new Set();
-    return movingIds.filter(id => {
-        const key = String(id);
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-    });
-}
-
 // Computes the result of placing a dragged block on the grid. Pure: never
 // mutates its input. Returns a patch with only the changed positions
 // (shifted tiles and the moved tiles), or null if the move is invalid.
+// The actual planning lives in reflow.js so the server move, the live preview
+// and the presence preview all share one implementation.
 function computeMoveResult(G, ctx, playerID, tileId, col, row, destGridId, selectedTiles) {
-    // Normalize client-supplied args: a malformed client must not be able to
-    // crash the game or land tiles on invalid cells.
-    col = Number(col);
-    row = Number(row);
-    if (!Number.isInteger(col) || !Number.isInteger(row) || tileId == null) return null;
-    const tilePositions = G.tilePositions
-
-    // selectedTiles and tilePositions keys mix string/number ids, so
-    // normalize to strings for membership checks
-    const movingIds = getMovingIds(tileId, selectedTiles)
-    const movingKeySet = new Set(movingIds.map(String))
-
-    // Reject placements outside the destination grid
-    const maxRow = destGridId === HAND_GRID_ID ? HAND_ROWS : BOARD_ROWS
-    const maxCol = destGridId === HAND_GRID_ID ? HAND_COLS : BOARD_COLS
-    if (row < 0 || row >= maxRow || col < 0 || col + movingIds.length > maxCol) return null
-
-    // Reject the whole move if any tile cannot be placed
-    const flagsByTile = {}
-    for (const id of movingIds) {
-        const flags = placementFlags(G, ctx, playerID, id, destGridId)
-        if (flags === null) return null
-        flagsByTile[id] = flags
-    }
-
-    // Dynamic shift: tiles of the destination row that collide with the block's
-    // landing range are pushed right minimally. Always computed — a drop into
-    // free space yields no changes.
-    const changes = rowShiftChanges(tilePositions, destGridId, playerID, row, col, movingIds.length, movingKeySet)
-    if (changes === null) return null
-
-    const patch = {}
-    Object.assign(patch, changes)
-
-    movingIds.forEach(function (id, index) {
-        patch[String(id)] = {id: id, col: col + index, row: row, gridId: destGridId, ...flagsByTile[id]}
-    })
-    return patch
+    const plan = computeMovePlan(G, ctx, playerID, tileId, col, row, destGridId, selectedTiles)
+    return plan ? plan.patch : null
 }
 
 function moveTiles({G, ctx, playerID}, col, row, destGridId, tileIdObj, selectedTiles = []) {

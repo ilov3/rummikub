@@ -12,24 +12,25 @@ import {COLORS} from "../constants";
 // Visual state is driven by CSS classes (see theme.css) rather than inline
 // styles: inline styles would outrank the theme, and a state change must
 // never move the tile box (the drag source rect depends on it).
-function tileClassNames(isSelected, isDragging, isValid, newlyAdded) {
+function tileClassNames(isSelected, isDragging, isValid, newlyAdded, willMove) {
     let cls = 'tile tile-clickable';
     if (isSelected) cls += ' is-selected';
     if (isValid === true) cls += ' is-valid';
     else if (isValid === false) cls += ' is-invalid';
     if (newlyAdded) cls += ' is-new';
+    if (willMove) cls += ' is-shifting';
     if (isDragging) cls += ' is-ghost';
     return cls;
 }
 
-function TilePreview({tile, isSelected, isDragging, isValid, newlyAdded}) {
+function TilePreview({tile, isSelected, isDragging, isValid, newlyAdded, willMove}) {
     if (!tile) return null
     let val = isJoker(tile) ? <FontAwesomeIcon icon={faSmileBeam}/> : getTileValue(tile)
     // Jokers are physical tiles too (one red, one black), so they use their own
     // color class instead of a shared gold joker style — that keeps the two
     // jokers distinguishable on the board and in the rack.
     return (
-        <div className={tileClassNames(isSelected, isDragging, isValid, newlyAdded)}>
+        <div className={tileClassNames(isSelected, isDragging, isValid, newlyAdded, willMove)}>
             <div className={"tile-text tile-" + COLORS[getTileColor(tile)]}>{val}</div>
         </div>
     )
@@ -46,6 +47,7 @@ export function Tile({
                          onLongPressMouseUp,
                          selectedTiles,
                          newlyAdded,
+                         willMove,
                          hidden
                      }) {
     const longPressTimeout = 250
@@ -112,6 +114,7 @@ export function Tile({
             isSelected={isSelected}
             isDragging={isDragging}
             isValid={isValid}
+            willMove={willMove}
             newlyAdded={newlyAdded?.includes(parseInt(tile))}
         />
     </div>

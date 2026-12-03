@@ -8,11 +8,13 @@ import {BOARD_GRID_ID} from '../constants.js';
 // Only board placements are rendered: a drag inside a player's own rack is private.
 // ghostIds are the tiles that should be drawn as non-interactive ghosts — the dragged
 // ids only, not the neighbours that shift to make room (matching the sender, where
-// only the moving tiles are ghosted).
+// only the moving tiles are ghosted). shiftedIds are those neighbours: the stationary
+// tiles the reflow rearranges, highlighted at their destination like our own preview.
 export function buildRemoteDragView(tilePositions, remotes) {
     const positions = {...tilePositions};
     const ghostIds = new Set();
-    if (!remotes || remotes.length === 0) return {positions, ghostIds};
+    const shiftedIds = new Set();
+    if (!remotes || remotes.length === 0) return {positions, ghostIds, shiftedIds};
 
     const ordered = remotes
         .filter((remote) => remote && remote.drag)
@@ -20,6 +22,7 @@ export function buildRemoteDragView(tilePositions, remotes) {
 
     for (const remote of ordered) {
         const ids = Array.isArray(remote.drag.ids) ? remote.drag.ids : [];
+        const dragged = new Set(ids.map(String));
         const patch = remote.drag.patch || {};
         for (const [id, pos] of Object.entries(patch)) {
             if (!pos || pos.gridId !== BOARD_GRID_ID) continue;
@@ -34,6 +37,9 @@ export function buildRemoteDragView(tilePositions, remotes) {
                 playerID: null,
                 tmp: true,
             };
+            // Everything else in the patch is a stationary tile the sender's reflow
+            // moves. It is best-effort: a truncated patch simply highlights less.
+            if (!dragged.has(id)) shiftedIds.add(String(id));
         }
         for (const id of ids) {
             const key = String(id);
@@ -41,5 +47,5 @@ export function buildRemoteDragView(tilePositions, remotes) {
             if (pos && pos.gridId === BOARD_GRID_ID) ghostIds.add(key);
         }
     }
-    return {positions, ghostIds};
+    return {positions, ghostIds, shiftedIds};
 }

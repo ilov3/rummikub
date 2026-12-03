@@ -8,6 +8,10 @@ const FIRST_MOVE_SCORE_LIMIT = parseInt(process.env.REACT_APP_FIRST_MOVE_SCORE_L
 const BOARD_COLS = 32
 const BOARD_GRID_ID = 'b'
 const HAND_GRID_ID = 'h'
+// Meld-preserving board reflow (see reflow.js). Single kill switch shared by the
+// server move and the client preview; keep the default identical on both sides
+// so they compute the same plan.
+const REFLOW_ENABLED = process.env.REACT_APP_REFLOW !== 'false' && process.env.REACT_APP_REFLOW !== '0'
 const GAME_NAME = 'Rummikub'
 const LOBBY_SERVER_HOST = process.env.REACT_APP_SERVER_HOST
 const LOBBY_SERVER_PORT = process.env.REACT_APP_SERVER_PORT
@@ -32,6 +36,7 @@ export {
     BOARD_ROWS,
     BOARD_GRID_ID,
     HAND_GRID_ID,
+    REFLOW_ENABLED,
     TILES_TO_DRAW,
     GAME_NAME,
     LOBBY_SERVER_HOST,

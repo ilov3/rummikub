@@ -130,7 +130,12 @@ describe('computeMoveResult', () => {
         });
     });
 
-    test('inserting into the board shifts the row (board tiles have null playerID)', () => {
+    test('inserting into a board meld moves the whole meld instead of splitting it', () => {
+        // Reflow (reflow.js): the blue 1-2-3 run is a valid meld (a protected unit).
+        // The legacy push would interleave the red 1 between blue 1 and blue 2
+        // (1, red1, 2, 3 = one invalid span). The planner keeps the run together and
+        // moves it right as a unit, leaving the dropped tile in an empty column with
+        // a 1-cell gap so the two spans cannot merge. See src/tests/reflow.test.js.
         const G = makeG([
             boardPos(B(1, COLOR.blue), 0, 0),
             boardPos(B(2, COLOR.blue), 0, 1),
@@ -140,8 +145,10 @@ describe('computeMoveResult', () => {
         const patch = computeMoveResult(G, ctx, '0', R(1), 1, 0, BOARD_GRID_ID, [R(1)]);
         expect(patch).toEqual({
             [String(R(1))]: {id: R(1), row: 0, col: 1, gridId: BOARD_GRID_ID, tmp: true, playerID: null},
-            [String(B(2, COLOR.blue))]: {id: B(2, COLOR.blue), row: 0, col: 2, gridId: BOARD_GRID_ID, playerID: null, tmp: false},
-            [String(B(3, COLOR.blue))]: {id: B(3, COLOR.blue), row: 0, col: 3, gridId: BOARD_GRID_ID, playerID: null, tmp: false},
+            // col 2 stays empty: the meld cannot be adjacent to the dropped red 1
+            [String(B(1, COLOR.blue))]: {id: B(1, COLOR.blue), row: 0, col: 3, gridId: BOARD_GRID_ID, playerID: null, tmp: false},
+            [String(B(2, COLOR.blue))]: {id: B(2, COLOR.blue), row: 0, col: 4, gridId: BOARD_GRID_ID, playerID: null, tmp: false},
+            [String(B(3, COLOR.blue))]: {id: B(3, COLOR.blue), row: 0, col: 5, gridId: BOARD_GRID_ID, playerID: null, tmp: false},
         });
     });
 

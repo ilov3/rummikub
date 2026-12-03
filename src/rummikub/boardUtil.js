@@ -1,6 +1,6 @@
 import {isSequenceValid, tryOrderTiles} from "./util";
 import {HAND_GRID_ID} from "./constants.js";
-import {computeMoveResult} from "./moves.js";
+import {computeMovePlan} from "./reflow.js";
 
 function getNextTile(G, playerID, tileId) {
     const currentPos = G.tilePositions[tileId];
@@ -158,16 +158,24 @@ function getPreviewPositions(G, ctx, playerID, hoverPosition, selectedTiles) {
     return {...G.tilePositions, ...patch};
 }
 
+// The full drag plan (patch + the stationary tiles that move). The live preview
+// uses the patch to render and movedIds to highlight the combinations that will
+// be rearranged.
+function getPreviewPlan(G, ctx, playerID, hoverPosition, selectedTiles) {
+    if (!hoverPosition || hoverPosition.gridId == null || hoverPosition.dragId == null) {
+        return null;
+    }
+    return computeMovePlan(
+        G, ctx, playerID, hoverPosition.dragId,
+        hoverPosition.col, hoverPosition.row, hoverPosition.gridId, selectedTiles);
+}
+
 // The patch itself (what moves where), without merging it: the live preview uses it
 // to render, and multiplayer presence broadcasts it to the other players so they see
 // the same drag.
 function getPreviewPatch(G, ctx, playerID, hoverPosition, selectedTiles) {
-    if (!hoverPosition || hoverPosition.gridId == null || hoverPosition.dragId == null) {
-        return null;
-    }
-    return computeMoveResult(
-        G, ctx, playerID, hoverPosition.dragId,
-        hoverPosition.col, hoverPosition.row, hoverPosition.gridId, selectedTiles);
+    const plan = getPreviewPlan(G, ctx, playerID, hoverPosition, selectedTiles);
+    return plan ? plan.patch : null;
 }
 
 export {
@@ -175,4 +183,5 @@ export {
     handleLongPress,
     getPreviewPositions,
     getPreviewPatch,
+    getPreviewPlan,
 }

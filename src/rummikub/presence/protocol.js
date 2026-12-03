@@ -22,7 +22,9 @@ export const DRAG_TTL_MS = 4000;            // clear a drag nobody refreshed
 export const SWEEP_INTERVAL_MS = 2000;
 
 export const MAX_DRAG_IDS = 32;
-export const MAX_DRAG_PATCH = 64;
+// A reflow patch contains the dragged block plus every tile of the melds it
+// rearranges (cascades and row lifts can legitimately exceed 64 entries).
+export const MAX_DRAG_PATCH = 128;
 export const MAX_NAME_LENGTH = 24;
 export const MAX_ID_LENGTH = 64;
 

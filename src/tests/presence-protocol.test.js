@@ -58,10 +58,10 @@ describe('presence protocol', () => {
     test('sanitizeDragPayload caps the payload size and handles null', () => {
         const ids = Array.from({length: 50}, (_, i) => String(i));
         const patch = {};
-        for (let i = 0; i < 100; i++) patch[i] = {gridId: 'b', row: 0, col: 0};
+        for (let i = 0; i < 200; i++) patch[i] = {gridId: 'b', row: 0, col: 0};
         const clean = sanitizeDragPayload({ids, patch});
         expect(clean.ids).toHaveLength(32);
-        expect(Object.keys(clean.patch)).toHaveLength(64);
+        expect(Object.keys(clean.patch)).toHaveLength(128);
         expect(sanitizeDragPayload(null)).toBeNull();
         expect(sanitizeDragPayload({ids: [], patch: {}})).toBeNull();
         expect(sanitizeDragPayload({ids: ['bad!'], patch: {}})).toBeNull();

@@ -161,6 +161,14 @@ div.navbar a:hover, a:visited, a:link, a:active {
         inset 0 0 12px rgba(212, 175, 55, 0.4);
 }
 
+/* the hovered drop would be rejected (no reflow fits) */
+.grid-item.is-drop-invalid {
+    background: rgba(217, 71, 63, 0.28);
+    box-shadow:
+        inset 0 0 0 2px var(--bad),
+        inset 0 0 12px rgba(217, 71, 63, 0.4);
+}
+
 /* ---------- presence: other players' cursors ---------- */
 
 /* Covers exactly the cell grid inside the wooden frame (same padding as the grid),
@@ -308,6 +316,13 @@ svg.fa-smile-beam {
         0 0 0 2px var(--new),
         0 0 10px rgba(240, 160, 48, 0.7),
         0 2px 3px rgba(0, 0, 0, 0.35);
+}
+
+/* tiles a reflowing preview will rearrange: drawn at their destination with a
+   dashed outline so the player can see which combination moves */
+.tile.is-shifting {
+    outline: 2px dashed rgba(212, 175, 55, 0.95);
+    outline-offset: -3px;
 }
 
 /* ghost copies of dragged tiles (drag layer + live destination preview) */

@@ -40,7 +40,9 @@ const GridContainer = function ({
                                      handleTileSelection,
                                      setHoverPosition,
                                      newlyAdded,
-                                     remoteMovingIds
+                                     remoteMovingIds,
+                                     shiftedIds,
+                                     dropInvalid
                                  }) {
     // tiles2dArray is the render source: the live drag preview while hovering a
     // drop target, otherwise the real positions. dragOrigin is the cell where
@@ -49,11 +51,16 @@ const GridContainer = function ({
     const draggedTileId = draggedTile ? draggedTile.id : null;
     const dragOrigin = draggedTile ? draggedTile.origin : null;
 
+    // Tiles the current preview rearranges (whole melds that shift or jump rows).
+    // Highlighted at their destination so the player sees what will move.
+    const shiftedSet = new Set((shiftedIds || []).map(String));
+
     const tileProps = (tile) => ({
         tile,
         canDnD,
         isSelected: tile && selectedTiles.includes(tile),
         isValid: tile && highlightTiles ? validTiles.includes(tile) : undefined,
+        willMove: !!tile && shiftedSet.has(String(tile)),
         onTileDragEnd,
         handleTileSelection,
         handleLongPress,
@@ -122,6 +129,7 @@ const GridContainer = function ({
                 selectedTiles={selectedTiles}
                 gridItem={gridItem}
                 setHoverPosition={setHoverPosition}
+                dropInvalid={dropInvalid}
             />
             gridItems.push(gridSlot)
             key++

@@ -13,6 +13,9 @@ Some differences from original rules:
 - Online multiplayer 2-4 players
 - Visualised turn timer
 - Tile drag/drop including multi-tile selection (using `Shift` key)
+- Meld-preserving board reflow: dropping a tile where it would split a valid run/group moves the
+  whole meld (left/right, or into a free row) instead of interleaving tiles; the drag preview
+  highlights the combinations that will move
 - Achieved points results on game end
 
 ### AI opponent (Practice mode)

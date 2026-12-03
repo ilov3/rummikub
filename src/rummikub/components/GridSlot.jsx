@@ -10,6 +10,7 @@ const GridSlot = ({
                       selectedTiles,
                       gridItem,
                       setHoverPosition,
+                      dropInvalid,
                   }) => {
     const [{isOver}, drop] = useDrop(() => ({
         accept: 'tile',
@@ -33,9 +34,13 @@ const GridSlot = ({
         collect: (monitor) => ({isOver: monitor.isOver()}),
     }), [col, row, gridId, canDnD, moveTiles, selectedTiles]);
 
+    const dropClass = canDnD && isOver
+        ? (dropInvalid ? ' is-drop-invalid' : (!tile ? ' is-drop-target' : ''))
+        : '';
+
     return (<div
         ref={drop}
-        className={`grid-item${!tile && canDnD && isOver ? ' is-drop-target' : ''}`}>
+        className={`grid-item${dropClass}`}>
         {gridItem}
     </div>);
 };

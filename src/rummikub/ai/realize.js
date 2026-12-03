@@ -1,5 +1,5 @@
 import {BOARD_GRID_ID, BOARD_COLS, BOARD_ROWS, HAND_GRID_ID} from "../constants.js";
-import {isSequenceValid} from "../util.js";
+import {isSequenceValidQuiet} from "../util.js";
 import {getBoardRows} from "./layout.js";
 import {getBoardSequences} from "./sequences.js";
 import {jsTileType} from "./candidateSets.js";
@@ -134,13 +134,7 @@ function blockAt(cells, col) {
 // layout search validates speculatively many times, so silence it like the candidate
 // enumeration does.
 function validBlock(ids) {
-    const savedDebug = console.debug;
-    console.debug = () => {};
-    try {
-        return isSequenceValid(ids);
-    } finally {
-        console.debug = savedDebug;
-    }
+    return isSequenceValidQuiet(ids);
 }
 
 // Apply `place` to grid row `rowIndex` and keep it only if the block the placement
