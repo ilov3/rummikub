@@ -27,7 +27,8 @@ const GameOverModal = ({gameover, matchId, playerID, matchData, hands, onPlayAga
     }, [])
 
     const nameOf = (index) => {
-        const seat = matchData && matchData[index]
+        // Match by seat id, like Sidebar does, instead of relying on array order.
+        const seat = _.find(matchData, (player) => String(player.id) === String(index))
         return (seat && seat.name) || `Player ${index + 1}`
     }
     const winnerIndex = parseInt(gameover.winner, 10)
@@ -46,7 +47,8 @@ const GameOverModal = ({gameover, matchId, playerID, matchData, hands, onPlayAga
             (result) => {
                 let hostAddr = `${LOBBY_SERVER_HOST}:${FRONTEND_PORT}`
                 let matchLink = `${LOBBY_SERVER_PROTO}://${hostAddr}/join-match/${result.nextMatchID}`
-                let username = matchData[parseInt(playerID)].name;
+                let username = (_.find(matchData, (player) => String(player.id) === String(playerID)) || {}).name
+                    || `Player ${parseInt(playerID, 10) + 1}`;
                 copyToClipboard(matchLink)
                 console.debug(result.nextMatchID)
                 client.listSeats(result.nextMatchID).then(matchData => {
@@ -98,52 +100,54 @@ const GameOverModal = ({gameover, matchId, playerID, matchData, hands, onPlayAga
                     aria-label="Close and look at the board"
                     onClick={() => setDismissed(true)}
                 >×</button>
-                <h2 className="gameover-title">🎉 Congratulations {nameOf(winnerIndex)}! 🎉</h2>
-                <p className="gameover-points">Total
-                    Points: <strong>{gameover.points[winnerIndex]}</strong></p>
-                <ul className="gameover-score-list">
-                    {summary.map((row) => (
-                        <li key={row.index}
-                            className={'gameover-score-item' + (row.isWinner ? ' is-winner' : '')}>
-                            <div className="gameover-score-line">
-                                <span className="gameover-player-name">
-                                    {row.isWinner && '🏆 '}{nameOf(row.index)}
-                                </span>
-                                <span className={'gameover-player-points' + (row.points < 0 ? ' is-negative' : '')}>
-                                    {row.points > 0 ? `+${row.points}` : row.points} pts
-                                </span>
-                            </div>
-                            <div className="gameover-remaining">
-                                {row.tiles.length > 0 ? (
-                                    <>
-                                        <span className="gameover-remaining-label">
-                                            {row.tiles.length} tile{row.tiles.length === 1 ? '' : 's'} left
-                                            ({row.remainingPoints} pts)
-                                        </span>
-                                        <div className="gameover-remaining-tiles">
-                                            {row.tiles.map((tile) => (
-                                                <TilePreview key={tile} tile={tile}/>
-                                            ))}
-                                        </div>
-                                    </>
-                                ) : (
-                                    <span className="gameover-remaining-label">No tiles left</span>
-                                )}
-                            </div>
-                        </li>
-                    ))}
-                </ul>
+                <div className="gameover-content">
+                    <h2 className="gameover-title">🎉 Congratulations {nameOf(winnerIndex)}! 🎉</h2>
+                    <p className="gameover-points">Total
+                        Points: <strong>{gameover.points[winnerIndex]}</strong></p>
+                    <ul className="gameover-score-list">
+                        {summary.map((row) => (
+                            <li key={row.index}
+                                className={'gameover-score-item' + (row.isWinner ? ' is-winner' : '')}>
+                                <div className="gameover-score-line">
+                                    <span className="gameover-player-name">
+                                        {row.isWinner && '🏆 '}{nameOf(row.index)}
+                                    </span>
+                                    <span className={'gameover-player-points' + (row.points < 0 ? ' is-negative' : '')}>
+                                        {row.points > 0 ? `+${row.points}` : row.points} pts
+                                    </span>
+                                </div>
+                                <div className="gameover-remaining">
+                                    {row.tiles.length > 0 ? (
+                                        <>
+                                            <span className="gameover-remaining-label">
+                                                {row.tiles.length} tile{row.tiles.length === 1 ? '' : 's'} left
+                                                ({row.remainingPoints} pts)
+                                            </span>
+                                            <div className="gameover-remaining-tiles">
+                                                {row.tiles.map((tile) => (
+                                                    <TilePreview key={tile} tile={tile}/>
+                                                ))}
+                                            </div>
+                                        </>
+                                    ) : (
+                                        <span className="gameover-remaining-label">No tiles left</span>
+                                    )}
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
 
-                <div className="gameover-actions">
-                    <button className="gameover-button" onClick={onPlayAgainClick}>
-                        🔁 Play Again
-                    </button>
-                    <button
-                        className="gameover-button gameover-button-secondary"
-                        onClick={() => setDismissed(true)}
-                    >
-                        👀 View board
-                    </button>
+                    <div className="gameover-actions">
+                        <button className="gameover-button" onClick={onPlayAgainClick}>
+                            🔁 Play Again
+                        </button>
+                        <button
+                            className="gameover-button gameover-button-secondary"
+                            onClick={() => setDismissed(true)}
+                        >
+                            👀 View board
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>

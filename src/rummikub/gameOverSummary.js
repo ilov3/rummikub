@@ -9,7 +9,8 @@ export function tilePoints(tile) {
 // Rows for the game-over dialog: every scored player with their points and the
 // tiles still left in their rack, sorted by points (best first). The winner is
 // flagged so the dialog can highlight them, and `remainingPoints` is the sum
-// the leftover tiles are worth (0 for the winner in the normal endings).
+// the leftover tiles are worth (0 when the winner went out; a full-circle
+// winner is the player with the fewest points and can still hold tiles).
 export function buildGameOverSummary(gameover, hands) {
     const points = (gameover && gameover.points) || {}
     const winner = gameover && gameover.winner != null ? parseInt(gameover.winner, 10) : null

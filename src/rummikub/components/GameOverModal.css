@@ -14,9 +14,11 @@
 
 .gameover-modal {
   position: relative;
+  display: flex;
+  flex-direction: column;
   background: linear-gradient(180deg, #2e2318 0%, #201810 100%);
   border-radius: 20px;
-  padding: 2rem 3rem;
+  padding: 0;
   text-align: center;
   box-shadow:
     0 0 40px rgba(212, 175, 55, 0.25),
@@ -25,8 +27,15 @@
   max-width: 640px;
   width: 90%;
   max-height: 88vh;
-  overflow-y: auto;
+  overflow: hidden;
   color: var(--ivory-2);
+}
+
+/* The scroll box lives inside the modal so the × button (absolute, outside it)
+   never scrolls away on short screens with long rack lists. */
+.gameover-content {
+  padding: 2rem 3rem;
+  overflow-y: auto;
 }
 
 .gameover-close {
@@ -54,11 +63,12 @@
 }
 
 /* Floating button left behind when the dialog is closed, so the final board
-   can be reviewed and the results reopened. */
+   can be reviewed and the results reopened. Top-right: the board controls that
+   sit bottom-right are inert after game over but still visible. */
 .gameover-reopen {
   position: fixed;
   right: 1.25rem;
-  bottom: 1.25rem;
+  top: 1.25rem;
   z-index: 1000;
   background: linear-gradient(180deg, #f9c74f 0%, #e0a52e 100%);
   border: none;
@@ -206,4 +216,18 @@
 
 .gameover-remaining-tiles svg.fa-smile-beam {
   font-size: 11px;
+}
+
+@media (max-width: 480px) {
+  .gameover-modal {
+    width: 94%;
+  }
+
+  .gameover-content {
+    padding: 1.75rem 1.1rem;
+  }
+
+  .gameover-title {
+    font-size: 1.4rem;
+  }
 }
