@@ -335,7 +335,16 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
 
     return <DndProvider backend={HTML5Backend}>
         <DragTracker G={G} clearHover={clearHover}>
-        <div className={'container-float board-container'}>
+        <div className={'container-float board-container'}
+             style={{
+                 // Single source of truth for the grid dimensions: the presence
+                 // overlay (height = cell-h * --board-rows) and the --cell-w caps
+                 // are derived from these in theme.css, so changing BOARD_ROWS /
+                 // BOARD_COLS / HAND_ROWS here can never leave them stale.
+                 '--board-cols': `${BOARD_COLS}`,
+                 '--board-rows': `${BOARD_ROWS}`,
+                 '--rows-total': `${BOARD_ROWS + HAND_ROWS}`,
+             }}>
             {ctx.gameover &&
                 <GameOverModal
                     gameover={ctx.gameover}

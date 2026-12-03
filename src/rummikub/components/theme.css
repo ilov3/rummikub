@@ -1,6 +1,7 @@
 /*
- * Rummikub theme — single source of truth for the palette and for all
- * board/hand/tile dimensions.
+ * Rummikub theme — palette and the board/hand/tile sizing model.
+ * (The grid-dependent sizes are declared on .board-container and fed from the
+ * game's constants.js by Board.jsx — see the comment there.)
  *
  * IMPORTANT: never add transform, filter, backdrop-filter, perspective,
  * contain: paint or will-change to body, #root, .board-container, .board or
@@ -32,28 +33,12 @@
     --new: #f0a030;
     --sel: #d4af37;
 
-    /* layout: one sizing model for board, hand and drag ghosts */
+    /* layout: dimensions that derive from the game's grid size are declared on
+       .board-container (see below) so Board.jsx can feed them from the real
+       BOARD_ROWS / BOARD_COLS / HAND_ROWS constants. */
     --sidebar-w: clamp(230px, 14vw, 300px);   /* wide enough for avatar + name + timer meta */
-    --rows-total: 11;             /* BOARD_ROWS + HAND_ROWS */
     --chrome-h: 280px;            /* navbar + frame margins + button row (clamps cells on short screens) */
     --tile-ratio: 1.45;           /* tile height / width */
-    --board-cols: 32;             /* must match BOARD_COLS in constants.js */
-    --board-rows: 9;              /* must match BOARD_ROWS in constants.js */
-    --board-frame-cols: calc(var(--board-cols) + 1.2); /* + .board-frame padding (0.5) and border (0.7) */
-    /* --cell-w is the smallest of three caps:
-       - 2.4vw: the desired on-screen size,
-       - available width next to the fixed sidebar (keeps the 32-column frame from
-         overflowing narrow viewports),
-       - available height for BOARD_ROWS + HAND_ROWS (keeps everything above the fold). */
-    --cell-w: min(
-        2.4vw,
-        calc((100vw - var(--sidebar-w) - 16px) / var(--board-frame-cols)),
-        calc((100vh - var(--chrome-h)) / var(--rows-total) / var(--tile-ratio))
-    );
-    --cell-h: calc(var(--cell-w) * var(--tile-ratio));
-    --tile-gap: calc(var(--cell-w) * 0.06);
-    --tile-w: calc(var(--cell-w) - var(--tile-gap));
-    --tile-h: calc(var(--cell-h) - var(--tile-gap) * 2);
 }
 
 body {
@@ -85,8 +70,35 @@ div.navbar a:hover, a:visited, a:link, a:active {
 
 /* ---------- game layout ---------- */
 
+/* Only Board.jsx renders this class, and it writes --board-cols/--board-rows/
+   --rows-total inline from the constants.js grid size; the values below are
+   fallbacks. Everything that depends on them must be declared HERE (not on
+   :root), because a custom property's var() references are substituted on the
+   element that declares it — declaring the derived sizes at :root would freeze
+   them to the fallback grid and the presence overlay / cell size would drift
+   from the real board. */
 .board-container {
     position: relative;
+
+    /* one sizing model for board, hand and drag ghosts */
+    --board-cols: 32;
+    --board-rows: 9;
+    --rows-total: 11;             /* BOARD_ROWS + HAND_ROWS */
+    --board-frame-cols: calc(var(--board-cols) + 1.2); /* + .board-frame padding (0.5) and border (0.7) */
+    /* --cell-w is the smallest of three caps:
+       - 2.4vw: the desired on-screen size,
+       - available width next to the fixed sidebar (keeps the 32-column frame from
+         overflowing narrow viewports),
+       - available height for BOARD_ROWS + HAND_ROWS (keeps everything above the fold). */
+    --cell-w: min(
+        2.4vw,
+        calc((100vw - var(--sidebar-w) - 16px) / var(--board-frame-cols)),
+        calc((100vh - var(--chrome-h)) / var(--rows-total) / var(--tile-ratio))
+    );
+    --cell-h: calc(var(--cell-w) * var(--tile-ratio));
+    --tile-gap: calc(var(--cell-w) * 0.06);
+    --tile-w: calc(var(--cell-w) - var(--tile-gap));
+    --tile-h: calc(var(--cell-h) - var(--tile-gap) * 2);
 }
 
 /* keep the play area clear of the fixed sidebar */
