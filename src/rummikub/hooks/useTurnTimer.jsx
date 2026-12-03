@@ -1,9 +1,12 @@
 import {useState, useEffect, useRef} from "react";
-import {getSecTs} from "../util";
+import {serverNow} from "../serverClock";
 
-export function useTurnTimer({timerExpireAt, timePerTurn, onTimeout, isActivePlayer}) {
+// `now` defaults to the server-aligned clock (see serverClock.js): turn deadlines
+// are produced on the server, so comparing them with a skewed browser clock made
+// timers show less/extra time (and end turns early).
+export function useTurnTimer({timerExpireAt, timePerTurn, onTimeout, isActivePlayer, now = serverNow}) {
     const [timeLeft, setTimeLeft] = useState(() =>
-        timerExpireAt ? timerExpireAt - getSecTs() : timePerTurn
+        timerExpireAt ? timerExpireAt - now() : timePerTurn
     );
     const intervalRef = useRef(null);
     const timeoutCalled = useRef(false);
@@ -11,9 +14,8 @@ export function useTurnTimer({timerExpireAt, timePerTurn, onTimeout, isActivePla
     useEffect(() => {
             if (!timerExpireAt) return;
             const tick = () => {
-                const remaining = timerExpireAt - getSecTs();
+                const remaining = timerExpireAt - now();
                 const clamped = Math.max(0, Math.round(remaining));
-                console.log(clamped)
                 setTimeLeft(clamped);
 
                 if (isActivePlayer && clamped <= 0 && !timeoutCalled.current) {
@@ -30,7 +32,7 @@ export function useTurnTimer({timerExpireAt, timePerTurn, onTimeout, isActivePla
                 clearInterval(intervalRef.current);
                 timeoutCalled.current = false;
             };
-        }, [timerExpireAt, timePerTurn, onTimeout, isActivePlayer]
+        }, [timerExpireAt, timePerTurn, onTimeout, isActivePlayer, now]
     );
 
     return timeLeft;

@@ -15,7 +15,8 @@ const Sidebar = function ({
                                timerExpireAt,
                                onTimeout,
                                hands,
-                               botSeats
+                               botSeats,
+                               clockNow
                            }) {
     let showTurnTimer = matchData.length && !gameover && _.every(matchData, (item) => item.name)
     const timeLeft = useTurnTimer({
@@ -23,6 +24,7 @@ const Sidebar = function ({
         timePerTurn: timePerTurn,
         onTimeout: onTimeout,
         isActivePlayer: playerID === currentPlayer,
+        now: clockNow,
     });
     return (
         <div className='sidenav'>

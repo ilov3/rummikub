@@ -7,7 +7,7 @@ import {
 } from "../constants";
 import Sidebar from "./Sidebar";
 import {extractSeqs, isBoardHasNewTiles, isBoardValid} from "../moveValidation";
-import {buildGridsFromTilePositions, getHandsTilesGrid, getSecTs, isSequenceValid} from "../util";
+import {buildGridsFromTilePositions, getHandsTilesGrid, isSequenceValid} from "../util";
 import TileDragLayer from "./TileDragLayer";
 import GameOverModal from "./GameOverModal";
 import {handleTileSelection, handleLongPress, getPreviewPatch} from "../boardUtil";
@@ -17,6 +17,7 @@ import {getMovingIds} from "../moves";
 import {usePresence} from "../presence/usePresence";
 import {buildRemoteDragView} from "../presence/remoteDragView";
 import PresenceLayer from "./PresenceLayer";
+import {serverNow} from "../serverClock";
 
 // Must be rendered inside the DndProvider. Tracks the dragged tile (published
 // via DragContext so grids can keep its node mounted) and clears the hover
@@ -61,9 +62,14 @@ const DragTracker = function ({G, clearHover, children}) {
     );
 }
 
-const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, events, onPlayAgain, presenceEnabled = true}) {
+const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, events, onPlayAgain, presenceEnabled = true, serverClock = true}) {
     console.log('RENDER BOARD')
     const [recentlyDrawnTiles, setRecentlyDrawnTiles] = useState([]);
+
+    // Practice runs the game engine in this browser, so its deadlines use the
+    // local clock; online matches use the server-aligned clock (a skew would
+    // otherwise show the wrong countdown and end turns early).
+    const clockNow = serverClock ? serverNow : Date.now;
 
     useEffect(() => {
         if (playerID === '0' && ctx.phase === 'playersJoin' && _.every(matchData, (item) => item.name)) {
@@ -174,12 +180,12 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
             clearInterval(timerId)
         }
         if (G.timerExpireAt) {
-            const secondsLeft = G.timerExpireAt - getSecTs();
+            const secondsLeft = G.timerExpireAt - clockNow();
             if (secondsLeft <= 0 && playerID === ctx.currentPlayer) {
                 onTimeout()
             }
         }
-    }, [G.timerExpireAt, ctx.currentPlayer, ctx.gameover, G.tilePositions])
+    }, [G.timerExpireAt, ctx.currentPlayer, ctx.gameover, G.tilePositions, clockNow])
 
 
     const endBut = (<button disabled={!(ctx.currentPlayer === playerID) || ctx.gameover}
@@ -319,6 +325,7 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
             hands={hands}
             tilesOnPool={G.tilesPool.length}
             botSeats={G.botSeats}
+            clockNow={clockNow}
         />
     )
 

@@ -6,7 +6,7 @@ const STROKE = 5;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 const LOW_TIME_SECONDS = 5;
 
-// timeLeft is in milliseconds (see useTurnTimer / getSecTs).
+// timeLeft is in milliseconds (see useTurnTimer / serverClock.serverNow).
 const PlayerAvatarWithTimer = ({name, tiles, isActive, timeLeft, totalTime, showTurnTimer, isBot}) => {
     // Initialize from props (not in an effect) so the first render already shows
     // the correct ring position instead of animating from empty.

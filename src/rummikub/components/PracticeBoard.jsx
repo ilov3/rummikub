@@ -19,8 +19,10 @@ const PracticeBoard = function (props) {
             matchData={matchData}
             matchID={props.matchID}
             onPlayAgain={props.onPlayAgain}
-            // Practice is a local match: no presence socket, no remote cursors.
+            // Practice is a local match: no presence socket, no remote cursors,
+            // and its turn deadlines use this browser's clock (no server sync).
             presenceEnabled={false}
+            serverClock={false}
         />
     );
 };

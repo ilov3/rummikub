@@ -4,6 +4,7 @@ import serve from 'koa-static';
 import {Rummikub} from "./rummikub/Game.js";
 import {FRONTEND_ADDR} from "./rummikub/constants.js";
 import {attachPresence} from "./rummikub/presence/attachPresence.js";
+import {attachTimeApi} from "./rummikub/timeApi.js";
 import {attachBotHost} from "./serverBot/botHost.js";
 
 const server = Server({
@@ -11,6 +12,9 @@ const server = Server({
     apiOrigins: [Origins.LOCALHOST, `http://${FRONTEND_ADDR}`],
     origins: [Origins.LOCALHOST, `http://${FRONTEND_ADDR}`]
 });
+// Lets clients align their clock with the server's (turn deadlines are server
+// epochs; a skewed browser clock would mis-render / early-end the timer).
+attachTimeApi(server.app);
 // Live cursors + remote drag previews on a /presence namespace of the same
 // socket.io server (never touches game state).
 attachPresence(server);
