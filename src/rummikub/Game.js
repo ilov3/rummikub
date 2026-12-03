@@ -12,6 +12,11 @@ const Rummikub = {
         let pool = random.Shuffle(getTiles())
         let firstMoveDone = []
         let tilePositions = {}
+        // Bot seats are carried in G (not ctx, which boardgame.io rebuilds). They
+        // must be valid player ids; default to none so existing matches are unchanged.
+        let botSeats = ((setupData && setupData.botSeats) || [])
+            .map(String)
+            .filter((id) => Number.isInteger(Number(id)) && Number(id) >= 0 && Number(id) < ctx.numPlayers)
 
         for (let p = 0; p < ctx.numPlayers; p++) {
             let tilesToDraw = TILES_TO_DRAW
@@ -43,7 +48,14 @@ const Rummikub = {
             redoMoveStack: [],
             lastCircle: [],
             recentlyDrawnTiles: [],
+            botSeats: botSeats,
         }
+    },
+    // boardgame.io's Local transport only instantiates bots when the game exposes an
+    // `ai` section, so this hook must exist. The bot itself does not use it: the AI is
+    // the ILP solver (see ai/SolverBot.js), which plans a whole turn at once.
+    ai: {
+        enumerate: () => [],
     },
     phases: {
         playersJoin: {
@@ -74,6 +86,11 @@ const Rummikub = {
         }
     },
     turn: {
+        // All players stay "active" so a waiting player can reorder their own hand
+        // (hand-to-hand moves + the 789/777 sort) between turns. Board moves are
+        // still gated on ctx.currentPlayer inside the move handlers. The bot only
+        // acts on its own turn because SolverBot returns a rejected action
+        // off-turn (null playerID), which the local master drops without looping.
         activePlayers: {all: Stage.NULL},
         onBegin: onTurnBegin,
         onEnd: onTurnEnd,

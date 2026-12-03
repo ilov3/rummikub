@@ -397,7 +397,7 @@ function groupValidSequences(tiles) {
                 if (validSeqFound) {
                     validSeqs.push(slice.slice(0, -1))
                     pointer = index - 1
-                    index += 3
+                    index = pointer + 3
                     validSeqFound = false
                 } else {
                     pointer++

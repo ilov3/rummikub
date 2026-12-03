@@ -115,7 +115,7 @@ describe('computeMoveResult', () => {
         });
     });
 
-    test('a block dragged left over its own tiles with other tiles in between', () => {
+    test('a block dragged left over its own tiles packs the stationary tiles into the freed space', () => {
         const G = makeG([
             handPos(R(1), 0, 3), handPos(R(2), 0, 4), handPos(R(3), 0, 5),
             handPos(R(10), 0, 1), handPos(R(11), 0, 2),
@@ -125,8 +125,8 @@ describe('computeMoveResult', () => {
             [String(R(1))]: {id: R(1), row: 0, col: 0, gridId: HAND_GRID_ID, tmp: false, playerID: '0'},
             [String(R(2))]: {id: R(2), row: 0, col: 1, gridId: HAND_GRID_ID, tmp: false, playerID: '0'},
             [String(R(3))]: {id: R(3), row: 0, col: 2, gridId: HAND_GRID_ID, tmp: false, playerID: '0'},
-            [String(R(10))]: {id: R(10), row: 0, col: 4, gridId: HAND_GRID_ID, tmp: false, playerID: '0'},
-            [String(R(11))]: {id: R(11), row: 0, col: 5, gridId: HAND_GRID_ID, tmp: false, playerID: '0'},
+            [String(R(10))]: {id: R(10), row: 0, col: 3, gridId: HAND_GRID_ID, tmp: false, playerID: '0'},
+            [String(R(11))]: {id: R(11), row: 0, col: 4, gridId: HAND_GRID_ID, tmp: false, playerID: '0'},
         });
     });
 
@@ -172,6 +172,206 @@ describe('computeMoveResult', () => {
         )).not.toThrow();
         expect(JSON.stringify(G)).toEqual(before);
     });
+});
+
+describe('dynamic shifting (push only the colliding tiles)', () => {
+    test('inserting into a row whose last column is occupied still shifts (free gap in between)', () => {
+        const G = makeG([
+            handPos(R(1), 0, 0), handPos(R(2), 0, 1), handPos(R(3), 0, 2),
+            handPos(R(9), 0, HAND_COLS - 1),
+            handPos(R(10), 1, 0),
+        ]);
+        const patch = computeMoveResult(G, ctx, '0', R(10), 2, 0, HAND_GRID_ID, [R(10)]);
+        expect(patch).toEqual({
+            [String(R(10))]: {id: R(10), row: 0, col: 2, gridId: HAND_GRID_ID, tmp: false, playerID: '0'},
+            [String(R(3))]: {id: R(3), row: 0, col: 3, gridId: HAND_GRID_ID, tmp: false, playerID: '0'},
+        });
+        // R(9) stays in the last column: it is not in the patch
+        expect(patch[String(R(9))]).toBeUndefined();
+    });
+
+    test('the same holds on the board grid (board tiles have null playerID)', () => {
+        const G = makeG([
+            boardPos(B(1, COLOR.blue), 0, 0),
+            boardPos(B(2, COLOR.blue), 0, 1),
+            boardPos(B(3, COLOR.blue), 0, BOARD_COLS - 1),
+            handPos(R(1), 0, 0),
+        ]);
+        const patch = computeMoveResult(G, ctx, '0', R(1), 1, 0, BOARD_GRID_ID, [R(1)]);
+        expect(patch).toEqual({
+            [String(R(1))]: {id: R(1), row: 0, col: 1, gridId: BOARD_GRID_ID, tmp: true, playerID: null},
+            [String(B(2, COLOR.blue))]: {id: B(2, COLOR.blue), row: 0, col: 2, gridId: BOARD_GRID_ID, playerID: null, tmp: false},
+        });
+        expect(patch[String(B(3, COLOR.blue))]).toBeUndefined();
+    });
+
+    test('a push cascade stops at a gap', () => {
+        const G = makeG([
+            handPos(R(1), 0, 0), handPos(R(2), 0, 1),
+            handPos(R(3), 0, 2), handPos(R(4), 0, 3), handPos(R(5), 0, 4),
+            handPos(R(9), 0, 7),
+            handPos(R(10), 1, 0),
+        ]);
+        const patch = computeMoveResult(G, ctx, '0', R(10), 2, 0, HAND_GRID_ID, [R(10)]);
+        expect(patch).toEqual({
+            [String(R(10))]: {id: R(10), row: 0, col: 2, gridId: HAND_GRID_ID, tmp: false, playerID: '0'},
+            [String(R(3))]: {id: R(3), row: 0, col: 3, gridId: HAND_GRID_ID, tmp: false, playerID: '0'},
+            [String(R(4))]: {id: R(4), row: 0, col: 4, gridId: HAND_GRID_ID, tmp: false, playerID: '0'},
+            [String(R(5))]: {id: R(5), row: 0, col: 5, gridId: HAND_GRID_ID, tmp: false, playerID: '0'},
+        });
+        // R(9) at col 7 sits in free gap space and stays put
+        expect(patch[String(R(9))]).toBeUndefined();
+    });
+
+    test('a block ending exactly at the last column is rejected when it must push a tile out', () => {
+        const entries = [];
+        for (let col = 0; col < HAND_COLS - 2; col++) {
+            entries.push(handPos(R(col % 13 + 1, col % 2), 0, col));
+        }
+        entries.push(handPos(B(13, COLOR.blue), 0, HAND_COLS - 1));
+        entries.push(handPos(B(1, COLOR.blue), 1, 0));
+        entries.push(handPos(B(2, COLOR.blue), 1, 1));
+        const G = makeG(entries);
+        // block range [HAND_COLS - 2, HAND_COLS): collides with the last-column
+        // tile, which cannot be pushed further right
+        expect(computeMoveResult(G, ctx, '0', B(1, COLOR.blue), HAND_COLS - 2, 0, HAND_GRID_ID,
+            [B(1, COLOR.blue), B(2, COLOR.blue)])).toBeNull();
+    });
+
+    test('a board block ending exactly at the last column is rejected when it must push a tile out', () => {
+        const G = makeG([
+            boardPos(B(1, COLOR.blue), 0, 0),
+            boardPos(B(13, COLOR.blue), 0, BOARD_COLS - 1),
+            handPos(R(1), 0, 0),
+            handPos(R(2), 0, 1),
+        ]);
+        // block range [BOARD_COLS - 2, BOARD_COLS): collides with the last-column
+        // tile, which cannot be pushed further right
+        expect(computeMoveResult(G, ctx, '0', R(1), BOARD_COLS - 2, 0, BOARD_GRID_ID, [R(1), R(2)])).toBeNull();
+    });
+
+    test('cells vacated by the moved block stay empty (no left compaction)', () => {
+        const G = makeG([
+            handPos(R(1), 0, 0), handPos(R(2), 0, 1), handPos(R(3), 0, 2), handPos(R(4), 0, 3),
+        ]);
+        const patch = computeMoveResult(G, ctx, '0', R(1), 2, 0, HAND_GRID_ID, [R(1), R(2)]);
+        expect(patch).toEqual({
+            [String(R(1))]: {id: R(1), row: 0, col: 2, gridId: HAND_GRID_ID, tmp: false, playerID: '0'},
+            [String(R(2))]: {id: R(2), row: 0, col: 3, gridId: HAND_GRID_ID, tmp: false, playerID: '0'},
+            [String(R(3))]: {id: R(3), row: 0, col: 4, gridId: HAND_GRID_ID, tmp: false, playerID: '0'},
+            [String(R(4))]: {id: R(4), row: 0, col: 5, gridId: HAND_GRID_ID, tmp: false, playerID: '0'},
+        });
+        // cols 0 and 1 are vacated and remain empty
+    });
+});
+
+describe('input hardening', () => {
+    test("moving another player's hand tile is rejected", () => {
+        const G = makeG([handPos(R(1), 0, 0, '0'), handPos(R(4), 0, 0, '1')]);
+        expect(computeMoveResult(G, ctx, '0', R(4), 1, 0, HAND_GRID_ID, [R(4)])).toBeNull();
+    });
+
+    test('duplicate ids in selectedTiles reserve only one column', () => {
+        const G = makeG([handPos(R(1), 0, 0), handPos(R(2), 0, 1)]);
+        const patch = computeMoveResult(G, ctx, '0', R(1), 0, 0, HAND_GRID_ID, [R(1), R(1)]);
+        expect(patch).toEqual({
+            [String(R(1))]: {id: R(1), row: 0, col: 0, gridId: HAND_GRID_ID, tmp: false, playerID: '0'},
+        });
+    });
+
+    test('string col/row are coerced, non-numeric args are rejected', () => {
+        const G = makeG([handPos(R(1), 0, 0), handPos(R(2), 0, 1)]);
+        expect(computeMoveResult(G, ctx, '0', R(1), '0', '0', HAND_GRID_ID, [R(1)])).toEqual({
+            [String(R(1))]: {id: R(1), row: 0, col: 0, gridId: HAND_GRID_ID, tmp: false, playerID: '0'},
+        });
+        expect(computeMoveResult(G, ctx, '0', R(1), 'x', 0, HAND_GRID_ID, [R(1)])).toBeNull();
+        expect(computeMoveResult(G, ctx, '0', R(1), 0, '1.5', HAND_GRID_ID, [R(1)])).toBeNull();
+    });
+
+    test('null tile id is rejected', () => {
+        const G = makeG([handPos(R(1), 0, 0)]);
+        expect(computeMoveResult(G, ctx, '0', null, 0, 0, HAND_GRID_ID, [null])).toBeNull();
+    });
+});
+
+describe('shift invariants: patch is pure, in-bounds, and collision-free', () => {
+    function applyPatch(tilePositions, patch) {
+        const merged = {};
+        for (const [id, pos] of Object.entries(tilePositions)) merged[id] = pos;
+        for (const [id, pos] of Object.entries(patch)) merged[id] = pos;
+        return merged;
+    }
+
+    const scenarios = [
+        {
+            name: 'gap with a tile in the last column (reported bug)',
+            positions: [
+                handPos(R(1), 0, 0), handPos(R(2), 0, 1), handPos(R(3), 0, 2),
+                handPos(R(9), 0, HAND_COLS - 1), handPos(R(10), 1, 0),
+            ],
+            moving: [R(10)], col: 2, row: 0, grid: HAND_GRID_ID,
+        },
+        {
+            name: 'contiguous row, insert at the start',
+            positions: [
+                handPos(R(1), 0, 0), handPos(R(2), 0, 1), handPos(R(3), 0, 2), handPos(R(10), 1, 0),
+            ],
+            moving: [R(10)], col: 0, row: 0, grid: HAND_GRID_ID,
+        },
+        {
+            name: 'push cascade stops at a gap',
+            positions: [
+                handPos(R(1), 0, 0), handPos(R(2), 0, 1),
+                handPos(R(3), 0, 2), handPos(R(4), 0, 3), handPos(R(5), 0, 4), handPos(R(9), 0, 7),
+                handPos(R(10), 1, 0),
+            ],
+            moving: [R(10)], col: 2, row: 0, grid: HAND_GRID_ID,
+        },
+        {
+            name: "no-op drop onto the block's own position",
+            positions: [handPos(R(1), 0, 0), handPos(R(2), 0, 1), handPos(R(3), 0, 2)],
+            moving: [R(1), R(2)], col: 0, row: 0, grid: HAND_GRID_ID,
+        },
+        {
+            name: 'block dragged left over its own tiles',
+            positions: [
+                handPos(R(1), 0, 3), handPos(R(2), 0, 4), handPos(R(3), 0, 5),
+                handPos(R(10), 0, 1), handPos(R(11), 0, 2),
+            ],
+            moving: [R(1), R(2), R(3)], col: 0, row: 0, grid: HAND_GRID_ID,
+        },
+        {
+            name: 'board grid with a tile in the last column',
+            positions: [
+                boardPos(B(1, COLOR.blue), 0, 0), boardPos(B(2, COLOR.blue), 0, 1),
+                boardPos(B(3, COLOR.blue), 0, BOARD_COLS - 1),
+                handPos(R(1), 0, 0),
+            ],
+            moving: [R(1)], col: 1, row: 0, grid: BOARD_GRID_ID,
+        },
+    ];
+
+    for (const scenario of scenarios) {
+        test(scenario.name, () => {
+            const G = makeG(scenario.positions);
+            const before = JSON.stringify(G);
+            const patch = computeMoveResult(G, ctx, '0', scenario.moving[0], scenario.col, scenario.row, scenario.grid, scenario.moving);
+            expect(patch).not.toBeNull();
+            // pure: the input is untouched
+            expect(JSON.stringify(G)).toEqual(before);
+            // merged result: every tile in bounds, no two tiles share a cell
+            const maxCol = scenario.grid === HAND_GRID_ID ? HAND_COLS : BOARD_COLS;
+            const cells = new Set();
+            for (const pos of Object.values(applyPatch(G.tilePositions, patch))) {
+                if (!pos) continue;
+                expect(pos.col).toBeGreaterThanOrEqual(0);
+                expect(pos.col).toBeLessThan(maxCol);
+                const cell = `${pos.gridId}|${pos.playerID}|${pos.row}|${pos.col}`;
+                expect(cells.has(cell)).toBe(false);
+                cells.add(cell);
+            }
+        });
+    }
 });
 
 describe('getPreviewPositions', () => {

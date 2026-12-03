@@ -57,7 +57,7 @@ const DragTracker = function ({G, clearHover, children}) {
     );
 }
 
-const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, events}) {
+const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, events, onPlayAgain}) {
     console.log('RENDER BOARD')
     const [recentlyDrawnTiles, setRecentlyDrawnTiles] = useState([]);
 
@@ -287,6 +287,7 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
                     matchId={matchID}
                     playerID={playerID}
                     matchData={matchData}
+                    onPlayAgain={onPlayAgain}
                 />}
 
             {sidebar}

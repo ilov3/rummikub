@@ -4,6 +4,7 @@ import GameLobbyClient from "../lobbyClient";
 import {useState} from "react";
 import {useNavigate} from "react-router-dom"
 import {FRONTEND_ADDR, IS_DEV, LOBBY_SERVER_PROTO} from "../constants";
+import {TURN_TIME_OPTIONS} from "../turnTime";
 import {copyToClipboard} from "../util";
 
 const CreateGameForm = function () {
@@ -70,12 +71,9 @@ const CreateGameForm = function () {
                         setTimePerTurn(e.target.value)
                     }}
                     as="select">
-                    <option>10</option>
-                    <option>20</option>
-                    <option>30</option>
-                    <option>40</option>
-                    <option>50</option>
-                    <option>60</option>
+                    {TURN_TIME_OPTIONS.map((seconds) => (
+                        <option key={seconds}>{seconds}</option>
+                    ))}
                     {IS_DEV && <option>3600</option>}
                 </Form.Control>
             </Form.Group>

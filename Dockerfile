@@ -4,7 +4,7 @@ WORKDIR /app
 
 COPY package*.json /app/
 
-RUN npm install --omit=dev --omit=optional
+RUN npm ci --omit=dev --omit=optional
 
 COPY . /app
 

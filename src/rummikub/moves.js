@@ -57,18 +57,30 @@ function isTileOnGrid(pos, gridId, playerID) {
     return pos && pos.gridId === gridId && (gridId !== HAND_GRID_ID || pos.playerID === playerID)
 }
 
-// New positions for the tiles of one row that would be pushed right by `by`
-// columns at startCol. Returns null if any tile would be pushed past the last
+// Dynamic shift of one row: a block landing at [startCol, startCol + by) pushes
+// each stationary tile of the row (col >= startCol, excluding skipSet) right by
+// the minimal amount needed to avoid colliding with the block or a tile pushed
+// before it. A tile sitting in free gap space never moves; relative tile order
+// is preserved. Returns null if any pushed tile would be pushed past the last
 // column of the grid. Pure: never mutates its input.
 // tilePositions may hold null entries; skipSet holds string tile ids.
 function rowShiftChanges(tilePositions, gridId, playerID, row, startCol, by, skipSet) {
     const maxCol = gridId === HAND_GRID_ID ? HAND_COLS : BOARD_COLS;
+    const blockEnd = startCol + by;
     const changes = {};
-    for (const [tileId, pos] of Object.entries(tilePositions)) {
-        if (skipSet.has(tileId)) continue;
-        if (isTileOnGrid(pos, gridId, playerID) && pos.row === row && pos.col >= startCol) {
-            if (pos.col + by >= maxCol) return null;
-            changes[tileId] = {...pos, col: pos.col + by};
+    const tiles = Object.entries(tilePositions)
+        .filter(([id, pos]) =>
+            !skipSet.has(id) &&
+            isTileOnGrid(pos, gridId, playerID) &&
+            pos.row === row && pos.col >= startCol)
+        .sort((a, b) => a[1].col - b[1].col);
+    let minAllowed = blockEnd;
+    for (const [tileId, pos] of tiles) {
+        const newCol = pos.col < minAllowed ? minAllowed : pos.col;
+        if (newCol >= maxCol) return null;
+        minAllowed = newCol + 1;
+        if (newCol !== pos.col) {
+            changes[tileId] = {...pos, col: newCol};
         }
     }
     return changes;
@@ -87,6 +99,8 @@ function placementFlags(G, ctx, playerID, tileId, destGridId) {
         if (playerID !== ctx.currentPlayer || ctx.phase === 'playersJoin') return null
         return {tmp: true, playerID: null}
     } else if (fromHandToHand) {
+        // only the tile's owner may rearrange their own hand
+        if (currPos.playerID !== playerID) return null
         return {tmp: false, playerID: currPos.playerID}
     } else if (fromBoardToBoard) {
         if (playerID !== ctx.currentPlayer) return null
@@ -102,13 +116,27 @@ function placementFlags(G, ctx, playerID, tileId, destGridId) {
 // mutates its input. Returns a patch with only the changed positions
 // (shifted tiles and the moved tiles), or null if the move is invalid.
 function computeMoveResult(G, ctx, playerID, tileId, col, row, destGridId, selectedTiles) {
+    // Normalize client-supplied args: a malformed client must not be able to
+    // crash the game or land tiles on invalid cells.
+    col = Number(col);
+    row = Number(row);
+    if (!Number.isInteger(col) || !Number.isInteger(row) || tileId == null) return null;
     const tilePositions = G.tilePositions
 
     // selectedTiles and tilePositions keys mix string/number ids, so
     // normalize to strings for membership checks
-    const movingIds = selectedTiles.length > 0 && selectedTiles.some(id => String(id) === String(tileId))
-        ? selectedTiles
+    const selected = Array.isArray(selectedTiles) ? selectedTiles : [];
+    let movingIds = selected.length > 0 && selected.some(id => String(id) === String(tileId))
+        ? selected
         : [tileId]
+    // dedupe: the same id sent twice must not reserve extra columns
+    const seen = new Set();
+    movingIds = movingIds.filter(id => {
+        const key = String(id);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
     const movingKeySet = new Set(movingIds.map(String))
 
     // Reject placements outside the destination grid
@@ -124,19 +152,14 @@ function computeMoveResult(G, ctx, playerID, tileId, col, row, destGridId, selec
         flagsByTile[id] = flags
     }
 
-    const patch = {}
+    // Dynamic shift: tiles of the destination row that collide with the block's
+    // landing range are pushed right minimally. Always computed — a drop into
+    // free space yields no changes.
+    const changes = rowShiftChanges(tilePositions, destGridId, playerID, row, col, movingIds.length, movingKeySet)
+    if (changes === null) return null
 
-    // If the block's landing spot is occupied by another tile, shift the row
-    // right once by the block length (not once per tile)
-    const occupied = Object.entries(tilePositions).some(([id, pos]) =>
-        !movingKeySet.has(id) &&
-        isTileOnGrid(pos, destGridId, playerID) &&
-        pos.row === row && pos.col >= col && pos.col < col + movingIds.length)
-    if (occupied) {
-        const changes = rowShiftChanges(tilePositions, destGridId, playerID, row, col, movingIds.length, movingKeySet)
-        if (changes === null) return null
-        Object.assign(patch, changes)
-    }
+    const patch = {}
+    Object.assign(patch, changes)
 
     movingIds.forEach(function (id, index) {
         patch[String(id)] = {id: id, col: col + index, row: row, gridId: destGridId, ...flagsByTile[id]}
@@ -144,7 +167,8 @@ function computeMoveResult(G, ctx, playerID, tileId, col, row, destGridId, selec
     return patch
 }
 
-function moveTiles({G, ctx, playerID}, col, row, destGridId, tileIdObj, selectedTiles) {
+function moveTiles({G, ctx, playerID}, col, row, destGridId, tileIdObj, selectedTiles = []) {
+    if (!tileIdObj || tileIdObj.id == null) return INVALID_MOVE;
     if (ctx.currentPlayer === playerID) {
         G.gameStateStack.push(getGameState(G))
     }

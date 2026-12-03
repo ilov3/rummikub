@@ -9,6 +9,7 @@ import {Client} from "boardgame.io/react";
 import {Rummikub} from "./rummikub/Game";
 import RummikubBoard from "./rummikub/components/Board";
 import JoinGamePage from "./rummikub/components/JoinGamePage";
+import Practice from "./rummikub/components/Practice";
 
 function getTestPlayerClient() {
     let PlayerClient = Client({
@@ -36,6 +37,7 @@ const App = function () {
             <Routes>
                 <Route path="/match/:matchID" element={<GameMatch/>}/>
                 <Route path="/join-match/:matchID" element={<JoinGamePage/>}/>
+                <Route path="/practice" element={<Practice/>}/>
                 <Route path="/test" element={getTestPlayerClient()}/>
                 <Route path="/" element={<GameLobby/>}/>
             </Routes>

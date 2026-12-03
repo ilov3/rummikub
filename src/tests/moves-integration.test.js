@@ -2,6 +2,7 @@ import {Client} from 'boardgame.io/client';
 import {Local} from 'boardgame.io/multiplayer';
 import {Rummikub} from '../rummikub/Game.js';
 import {buildTileObj} from '../rummikub/util.js';
+import {getPreviewPositions} from '../rummikub/boardUtil.js';
 import {BOARD_GRID_ID, COLOR, HAND_COLS, HAND_GRID_ID} from '../rummikub/constants.js';
 
 const R = (v, variant = 0) => buildTileObj(v, COLOR.red, variant);
@@ -211,6 +212,9 @@ describe('inserting into an occupied hand cell shifts the row right (WIP feature
         expect(G.tilePositions[R(1)]).toMatchObject({row: 0, col: 1});
         expect(G.tilePositions[R(2)]).toMatchObject({row: 0, col: 2});
         expect(G.tilePositions[R(3)]).toMatchObject({row: 0, col: 3});
+        // the opponent's hand sits in the same cells and must be untouched
+        expect(G.tilePositions[R(4)]).toMatchObject({playerID: '1', row: 0, col: 0});
+        expect(G.tilePositions[R(5)]).toMatchObject({playerID: '1', row: 0, col: 1});
     });
 
     test('inserting in the middle pushes only the right part', () => {
@@ -238,7 +242,27 @@ describe('inserting into an occupied hand cell shifts the row right (WIP feature
         expect(G.tilePositions[R(1)]).toMatchObject({row: 0, col: 0});
     });
 
-    test('dropping a multi-tile selection shifts the row once by the block length', () => {
+    test('inserting into a row whose last column is occupied shifts only the colliding tiles', () => {
+        const t = {};
+        t[R(1)] = handPos(R(1), 0, 0, '0');
+        t[R(2)] = handPos(R(2), 0, 1, '0');
+        t[R(3)] = handPos(R(3), 0, 2, '0');
+        t[R(9)] = handPos(R(9), 0, HAND_COLS - 1, '0');
+        t[R(13)] = handPos(R(13), 1, 0, '0');
+        t[R(4)] = handPos(R(4), 0, 0, '1');
+        const {client0} = makeClients(makeGame(t, [], [true, true]));
+        client0.moves.moveTiles(2, 0, HAND_GRID_ID, {id: R(13)}, [R(13)]);
+        const {G} = client0.getState();
+        expect(G.tilePositions[R(13)]).toMatchObject({row: 0, col: 2});
+        expect(G.tilePositions[R(3)]).toMatchObject({row: 0, col: 3});
+        // the tile in the last column stays put
+        expect(G.tilePositions[R(9)]).toMatchObject({row: 0, col: HAND_COLS - 1});
+        expect(G.tilePositions[R(1)]).toMatchObject({row: 0, col: 0});
+        // the opponent's hand sits in the same cells and must be untouched
+        expect(G.tilePositions[R(4)]).toMatchObject({playerID: '1', row: 0, col: 0});
+    });
+
+    test('dropping a multi-tile selection pushes only the colliding tiles right', () => {
         const t = {};
         t[R(1)] = handPos(R(1), 0, 0, '0');
         t[R(2)] = handPos(R(2), 0, 1, '0');
@@ -258,9 +282,9 @@ describe('inserting into an occupied hand cell shifts the row right (WIP feature
         expect(G.tilePositions[R(1)]).toMatchObject({row: 0, col: 3});
         expect(G.tilePositions[R(2)]).toMatchObject({row: 0, col: 4});
         expect(G.tilePositions[R(3)]).toMatchObject({row: 0, col: 5});
-        // the row was shifted by 3; the block moved left, leaving a gap
-        // where it used to sit
-        expect(G.tilePositions[R(8)]).toMatchObject({row: 0, col: 10});
+        // R(8) sits in free gap space beyond the pushed tiles and stays put;
+        // the gap is where R(7) used to sit
+        expect(G.tilePositions[R(8)]).toMatchObject({row: 0, col: 7});
     });
 
     test('dropping a selection onto its own position is a no-op', () => {
@@ -336,6 +360,67 @@ describe('inserting into an occupied hand cell shifts the row right (WIP feature
         expect(G.tilePositions[R(1)]).toMatchObject({row: 0, col: 1});
         expect(G.tilePositions[R(2)]).toMatchObject({row: 0, col: 2});
         expect(G.tilePositions[R(3)]).toMatchObject({row: 1, col: 0});
+    });
+
+    test('drag preview (client) matches the authoritative post-move layout (server)', () => {
+        const t = {};
+        t[R(1)] = handPos(R(1), 0, 0, '0');
+        t[R(2)] = handPos(R(2), 0, 1, '0');
+        t[R(3)] = handPos(R(3), 0, 2, '0');
+        t[R(9)] = handPos(R(9), 0, HAND_COLS - 1, '0');
+        t[R(13)] = handPos(R(13), 1, 0, '0');
+        t[R(4)] = handPos(R(4), 0, 0, '1');
+        const {client0} = makeClients(makeGame(t, [], [true, true]));
+        const {G: G0, ctx} = client0.getState();
+        const preview = getPreviewPositions(G0, ctx, '0',
+            {col: 2, row: 0, gridId: HAND_GRID_ID, dragId: R(13)}, [R(13)]);
+        client0.moves.moveTiles(2, 0, HAND_GRID_ID, {id: R(13)}, [R(13)]);
+        const {G} = client0.getState();
+        expect(G.tilePositions).toEqual(preview);
+    });
+});
+
+describe('malformed and unauthorized moves are rejected safely', () => {
+    function setup() {
+        const t = {};
+        t[R(1)] = handPos(R(1), 0, 0, '0');
+        t[R(2)] = handPos(R(2), 0, 1, '0');
+        t[R(4)] = handPos(R(4), 0, 0, '1');
+        t[R(5)] = handPos(R(5), 0, 1, '1');
+        return makeClients(makeGame(t, [Bl(1)], [true, true]));
+    }
+
+    async function safeMove(fn) {
+        try {
+            const result = fn();
+            if (result && typeof result.then === 'function') await result;
+        } catch (e) {
+            return e;
+        }
+        return null;
+    }
+
+    test('missing selectedTiles does not throw or corrupt state', async () => {
+        const {client0} = setup();
+        expect(await safeMove(() => client0.moves.moveTiles(0, 0, HAND_GRID_ID, {id: R(1)}))).toBeNull();
+        const {G} = client0.getState();
+        expect(G.tilePositions[R(1)]).toMatchObject({row: 0, col: 0});
+    });
+
+    test('missing tile id is rejected without corrupting state', async () => {
+        const {client0} = setup();
+        expect(await safeMove(() => client0.moves.moveTiles(0, 0, HAND_GRID_ID, null))).toBeNull();
+        const {G} = client0.getState();
+        expect(G.tilePositions[R(1)]).toMatchObject({row: 0, col: 0});
+    });
+
+    test("a player cannot move another player's hand tile", () => {
+        const {client0} = setup();
+        client0.moves.moveTiles(1, 0, HAND_GRID_ID, {id: R(4)}, [R(4)]);
+        const {G} = client0.getState();
+        expect(G.tilePositions[R(4)]).toMatchObject({playerID: '1', row: 0, col: 0});
+        expect(G.tilePositions[R(5)]).toMatchObject({playerID: '1', row: 0, col: 1});
+        expect(G.tilePositions[R(1)]).toMatchObject({playerID: '0', row: 0, col: 0});
     });
 });
 

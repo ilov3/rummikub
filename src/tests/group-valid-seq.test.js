@@ -94,3 +94,56 @@ test('groups multiple valid tile groups', () => {
     ];
     expect(groupValidSequences(input)).toEqual(expected);
 });
+
+test('groups three adjacent tile groups (regression)', () => {
+    const input = [
+        buildTileObj(1, COLOR.red, 0),
+        buildTileObj(1, COLOR.blue, 0),
+        buildTileObj(1, COLOR.orange, 0),
+        buildTileObj(2, COLOR.red, 0),
+        buildTileObj(2, COLOR.blue, 0),
+        buildTileObj(2, COLOR.orange, 0),
+        buildTileObj(3, COLOR.red, 0),
+        buildTileObj(3, COLOR.blue, 0),
+        buildTileObj(3, COLOR.orange, 0),
+    ];
+    const expected = [
+        buildTileObj(1, COLOR.red, 0),
+        buildTileObj(1, COLOR.blue, 0),
+        buildTileObj(1, COLOR.orange, 0),
+        null,
+        buildTileObj(2, COLOR.red, 0),
+        buildTileObj(2, COLOR.blue, 0),
+        buildTileObj(2, COLOR.orange, 0),
+        null,
+        buildTileObj(3, COLOR.red, 0),
+        buildTileObj(3, COLOR.blue, 0),
+        buildTileObj(3, COLOR.orange, 0),
+        null
+    ];
+    expect(groupValidSequences(input)).toEqual(expected);
+});
+
+test('groups a tile group followed by a leftover tile', () => {
+    const input = [
+        buildTileObj(5, COLOR.red, 0),
+        buildTileObj(5, COLOR.blue, 0),
+        buildTileObj(5, COLOR.orange, 0),
+        buildTileObj(7, COLOR.red, 0),
+        buildTileObj(7, COLOR.blue, 0),
+        buildTileObj(7, COLOR.orange, 0),
+        buildTileObj(9, COLOR.red, 0),
+    ];
+    const expected = [
+        buildTileObj(5, COLOR.red, 0),
+        buildTileObj(5, COLOR.blue, 0),
+        buildTileObj(5, COLOR.orange, 0),
+        null,
+        buildTileObj(7, COLOR.red, 0),
+        buildTileObj(7, COLOR.blue, 0),
+        buildTileObj(7, COLOR.orange, 0),
+        null,
+        buildTileObj(9, COLOR.red, 0),
+    ];
+    expect(groupValidSequences(input)).toEqual(expected);
+});

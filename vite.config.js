@@ -20,6 +20,14 @@ export default defineConfig(({mode}) => {
             importPrefixPlugin(),
             htmlPlugin(mode),
         ],
+        // `highs` loads its WebAssembly module with `new URL("highs.wasm",
+        // import.meta.url)`. When Vite pre-bundles the package into
+        // node_modules/.vite/deps it emits highs.js there but NOT highs.wasm, so the
+        // URL resolves to the dev server's HTML fallback and every solve fails
+        // (silently degrading the "optimal" bot to the heuristic planner). Excluding
+        // the package keeps its real module location, where highs.wasm sits next to
+        // highs.mjs and is served correctly.
+        optimizeDeps: {exclude: ['highs']},
     };
 });
 

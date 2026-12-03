@@ -15,6 +15,15 @@ Some differences from original rules:
 - Tile drag/drop including multi-tile selection (using `Shift` key)
 - Achieved points results on game end
 
+### AI opponent (Practice mode)
+The `/practice` route plays against a client-side bot that finds the exact best move by solving a
+mixed-integer program (set packing, per Den Hertog & Hulshof 2006) with the HiGHS solver compiled
+to WebAssembly. Unlike a stock Rummikub solver, it supports this game's custom "1 after 13" wrap
+rule. There is a single difficulty: every turn is the optimal one, including breaking board melds
+and rebuilding them to shed more tiles from the hand. The lobby's "Play vs AI" group also picks the
+turn length (10–60s), which sets the turn timer for the game; a direct link can use
+`/practice?time=<seconds>`.
+
 ### Screenshots
 
 Game creation

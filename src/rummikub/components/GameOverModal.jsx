@@ -6,13 +6,19 @@ import GameLobbyClient from "../lobbyClient";
 import {useNavigate} from "react-router-dom";
 import _ from "lodash";
 
-const GameOverModal = ({gameover, matchId, playerID, matchData}) => {
+const GameOverModal = ({gameover, matchId, playerID, matchData, onPlayAgain}) => {
     const client = new GameLobbyClient()
     const navigate = useNavigate()
 
 
-    function onPlayAgain(event) {
+    function onPlayAgainClick(event) {
         event.preventDefault();
+        // Practice ("Play vs AI") mode provides a local remount callback; the
+        // lobby flow below only works for real multiplayer matches.
+        if (onPlayAgain) {
+            onPlayAgain();
+            return;
+        }
         const token = sessionStorage.getItem("authToken");
         client.playAgain(matchId, {playerID: playerID, credentials: token}).then(
             (result) => {
@@ -62,7 +68,7 @@ const GameOverModal = ({gameover, matchId, playerID, matchData}) => {
                         ))}
                 </ul>
 
-                <button className="gameover-button" onClick={onPlayAgain}>
+                <button className="gameover-button" onClick={onPlayAgainClick}>
                     🔁 Play Again
                 </button>
             </div>
