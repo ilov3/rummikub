@@ -4,6 +4,7 @@ import {count2dArrItems} from "../util";
 import {useTurnTimer} from "../hooks/useTurnTimer";
 import PlayerAvatarWithTimer from "./PlayerAvatar";
 import {isBotSeat} from "../botSeats";
+import SoundToggle from "./SoundToggle";
 
 const Sidebar = function ({
                                tilesOnPool,
@@ -58,6 +59,7 @@ const Sidebar = function ({
             <div className="pool-counter">
                 <span className="pool-label">Tiles left</span>
                 <span className="pool-num">{tilesOnPool}</span>
+                <SoundToggle/>
             </div>
         </div>)
 }

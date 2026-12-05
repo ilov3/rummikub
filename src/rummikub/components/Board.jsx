@@ -18,6 +18,16 @@ import {usePresence} from "../presence/usePresence";
 import {buildRemoteDragView} from "../presence/remoteDragView";
 import PresenceLayer from "./PresenceLayer";
 import {serverNow} from "../serverClock";
+import {useGameSounds} from "../sound/useGameSounds";
+import {soundEngine} from "../sound/soundEngine";
+
+// Drag-start `pick` (DragTracker below) and cell-change `move` ticks share one
+// throttle clock: only one drag is active app-wide at a time, and the first
+// hover right after pickup must not double-cue with the pick (the pointer is
+// already over a drop target when the drag begins). Module-level on purpose —
+// both cues live in different components of this file.
+const dragCueState = {lastAt: -Infinity};
+const DRAG_TICK_MIN_GAP_MS = 90;
 
 // Must be rendered inside the DndProvider. Tracks the dragged tile (published
 // via DragContext so grids can keep its node mounted) and clears the hover
@@ -50,6 +60,13 @@ const DragTracker = function ({G, clearHover, children}) {
     // frame where isDragging just became false (no one-frame flash).
     const wasDragging = useRef(false);
     useLayoutEffect(() => {
+        if (!wasDragging.current && isDragging) {
+            // Wooden lift-tick when a drag begins (client-side UI cue, like the
+            // invalid-drop thud — not a state transition). Stamps the shared
+            // throttle so the first hover tick doesn't double-cue.
+            soundEngine.play('pick');
+            dragCueState.lastAt = performance.now();
+        }
         if (isDragging && !overAny) clearHover();
         if (wasDragging.current && !isDragging) clearHover();
         wasDragging.current = isDragging;
@@ -62,7 +79,10 @@ const DragTracker = function ({G, clearHover, children}) {
     );
 }
 
-const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, events, onPlayAgain, presenceEnabled = true, serverClock = true}) {
+// `_stateID` is boardgame.io's top-level state counter (a sibling of G/ctx on
+// the state object) — the Client spreads it onto the board; the sound layer
+// uses it to detect socket resyncs.
+const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, events, onPlayAgain, _stateID, presenceEnabled = true, serverClock = true}) {
     console.log('RENDER BOARD')
     const [recentlyDrawnTiles, setRecentlyDrawnTiles] = useState([]);
 
@@ -97,7 +117,26 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
     const [hoverPosition, setHoverPosition] = useState({})
     let longPressTimeoutId = useRef(null)
 
+    // SFX: placements/melds/draws/turn/game-over cues from state diffs (see
+    // sound/soundEvents.js). The invalid-drop cue is wired in the drop handler
+    // below, where the preview rejection is known.
+    useGameSounds({G, ctx, playerID, _stateID})
+    // Mirrors the latest preview plan and hover for the drop handler, so the
+    // invalid cue fires under exactly the condition as the red drop tint
+    // (`dropInvalid` below: an active hover + a rejected plan). Without the
+    // hover guard a drop could land with no active hover (e.g. the turn flips
+    // to you mid-drag and hover was cleared) and thud on an accepted move.
+    // Layout effect (not passive): react-dnd dispatches `drop` from a native
+    // listener, so the refs must already be current before the browser can run
+    // the next event — a fast hover+release must not read the previous cell.
+    const previewPlanRef = useRef(null)
+    const hoverRef = useRef({})
+
     const moveTilesUseCb = useCallback((col, row, destGridId, tileIdObj, selectedTiles) => {
+        const hover = hoverRef.current
+        if (hover.gridId != null && hover.dragId != null && previewPlanRef.current === null) {
+            soundEngine.play('invalid')
+        }
         moves.moveTiles(col, row, destGridId, tileIdObj, selectedTiles)
     }, [moves])
     const handleTileSelectionCb = useCallback((tileId, shiftKey, ctrlKey) => {
@@ -227,6 +266,32 @@ const RummikubBoard = function ({G, ctx, moves, playerID, matchData, matchID, ev
         [G, ctx, playerID, hoverPosition, state.selectedTiles])
     const previewPatch = previewPlan ? previewPlan.patch : null
     const localShiftedIds = previewPlan ? previewPlan.movedIds : []
+    useLayoutEffect(() => {
+        previewPlanRef.current = previewPlan
+        hoverRef.current = hoverPosition
+    }, [previewPlan, hoverPosition])
+
+    // Wooden tick when an active drag crosses into a new grid cell (the
+    // "sliding a tile over the table" cue). Hover state only changes on cell
+    // boundaries (GridSlot bails on same-cell hovers), and the shared throttle
+    // with the drag-start `pick` keeps fast drags from machine-gunning — the
+    // first hover right after pickup is suppressed by the pick's stamp.
+    const lastTickCellRef = useRef(null)
+    useEffect(() => {
+        const cell = hoverPosition.dragId != null && hoverPosition.gridId != null
+            ? `${hoverPosition.gridId}:${hoverPosition.row}:${hoverPosition.col}`
+            : null
+        if (cell === null) {
+            lastTickCellRef.current = null
+            return
+        }
+        if (cell === lastTickCellRef.current) return
+        lastTickCellRef.current = cell
+        const now = performance.now()
+        if (now - dragCueState.lastAt < DRAG_TICK_MIN_GAP_MS) return
+        dragCueState.lastAt = now
+        soundEngine.play('move', {volume: 0.9})
+    }, [hoverPosition])
 
     // Live presence: other players' cursors and the drag previews they broadcast.
     // Practice passes presenceEnabled={false} (no socket at all).

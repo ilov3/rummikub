@@ -594,6 +594,24 @@ svg.fa-smile-beam {
     color: var(--gold);
 }
 
+.sound-toggle {
+    background: transparent;
+    border: 1px solid rgba(212, 175, 55, 0.3);
+    border-radius: 8px;
+    font-size: 0.9rem;
+    line-height: 1;
+    padding: 4px 7px;
+    cursor: pointer;
+}
+
+.sound-toggle:hover {
+    border-color: rgba(212, 175, 55, 0.6);
+}
+
+.sound-toggle.is-muted {
+    opacity: 0.55;
+}
+
 /* ---------- lobby / join pages ---------- */
 
 .lobby-card {

@@ -19,6 +19,9 @@ const PracticeBoard = function (props) {
             matchData={matchData}
             matchID={props.matchID}
             onPlayAgain={props.onPlayAgain}
+            // boardgame.io's top-level state counter, spread onto the board by
+            // Client; the sound layer uses it to detect socket resyncs.
+            _stateID={props._stateID}
             // Practice is a local match: no presence socket, no remote cursors,
             // and its turn deadlines use this browser's clock (no server sync).
             presenceEnabled={false}
