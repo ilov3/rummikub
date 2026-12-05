@@ -57,12 +57,16 @@ const Rummikub = {
     //
     // `pacing` makes the bot's multi-move turns look human: it pauses before planning
     // ("think") and between the steps of a queued plan (ranges in ms, randomised;
-    // maxTotalMs caps the pauses of one turn). SolverBot reads this from the game
-    // object the Local transport passes to bot constructors; unit tests build the bot
-    // without a game, so they run without timers.
+    // maxTotalMs caps the pauses of one turn). A step pause is drawn uniformly from
+    // stepMs — [750, 1000] = a 500 ms base plus 250–500 ms of jitter, so consecutive
+    // moves never land at the same interval (pause() draws lo + random()*(hi-lo)).
+    // SolverBot reads this from the game object the Local transport passes to bot
+    // constructors — the online bot host passes the same game object, so both bot
+    // paths are paced; unit tests build the bot without a game, so they run without
+    // timers.
     ai: {
         enumerate: () => [],
-        pacing: {thinkMs: [500, 1000], stepMs: [250, 500], maxTotalMs: 6000},
+        pacing: {thinkMs: [500, 1000], stepMs: [750, 1000], maxTotalMs: 6000},
     },
     // Validated by the lobby at match creation (a returned string becomes a 400).
     // Only one AI seat is supported; the web UI reserves the last seat for it.
