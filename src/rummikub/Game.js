@@ -4,6 +4,7 @@ import {drawTile, endTurn, moveTiles, onPlayPhaseBegin, onTurnBegin, onTurnEnd, 
 import {GAME_NAME, HAND_COLS, HAND_GRID_ID, HAND_ROWS, TILES_TO_DRAW} from "./constants.js";
 import {orderByColorVal, orderByValColor} from "./orderTiles.js";
 import {normalizeBotSeats} from "./botSeats.js";
+import {MIN_TURN_TIME} from "./turnTime.js";
 
 
 const Rummikub = {
@@ -37,8 +38,15 @@ const Rummikub = {
             }
             firstMoveDone.push(false)
         }
+        // Turn length floor: the UI only offers 30 s+, but a match created straight
+        // through the API, or "Play Again" on a match made before the floor existed
+        // (boardgame.io reuses the old setupData), is clamped instead of rejected —
+        // every match must have a turn long enough for the bot's paced plan.
+        let turnSeconds = Number(setupData && setupData.timePerTurn)
+        if (!Number.isInteger(turnSeconds) || turnSeconds < MIN_TURN_TIME) turnSeconds = MIN_TURN_TIME
+
         return {
-            timePerTurn: (setupData ? setupData.timePerTurn : 10) * 1000,
+            timePerTurn: turnSeconds * 1000,
             timerExpireAt: null,
             tilesPool: pool,
             tilePositions: tilePositions,
@@ -60,13 +68,17 @@ const Rummikub = {
     // maxTotalMs caps the pauses of one turn). A step pause is drawn uniformly from
     // stepMs — [750, 1000] = a 500 ms base plus 250–500 ms of jitter, so consecutive
     // moves never land at the same interval (pause() draws lo + random()*(hi-lo)).
+    // maxTotalMs must leave room inside the shortest allowed turn (MIN_TURN_TIME =
+    // 30 s) for the solver run and the transport cadence: the online bot host
+    // force-ends an AI seat's turn once G.timerExpireAt passes (ai/botDriver.js),
+    // and ending a half-built board goes through the rollback/penalty path.
     // SolverBot reads this from the game object the Local transport passes to bot
     // constructors — the online bot host passes the same game object, so both bot
     // paths are paced; unit tests build the bot without a game, so they run without
     // timers.
     ai: {
         enumerate: () => [],
-        pacing: {thinkMs: [500, 1000], stepMs: [750, 1000], maxTotalMs: 6000},
+        pacing: {thinkMs: [500, 1000], stepMs: [750, 1000], maxTotalMs: 15000},
     },
     // Validated by the lobby at match creation (a returned string becomes a 400).
     // Only one AI seat is supported; the web UI reserves the last seat for it.

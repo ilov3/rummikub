@@ -29,7 +29,9 @@ import {computeMoveResult} from '../moves.js';
 // expectedEffect/effectVisible). Unit tests construct the bot without a game, which
 // leaves pacing off and keeps the suite free of timers.
 
-const DEFAULT_PACING = {thinkMs: [500, 1000], stepMs: [250, 500], maxTotalMs: 6000};
+// Mirrors Game.js's ai.pacing (same ranges and budget) for callers that pass a
+// game object without a full pacing config.
+const DEFAULT_PACING = {thinkMs: [500, 1000], stepMs: [750, 1000], maxTotalMs: 15000};
 
 // Re-sends of one dropped step before the plan is abandoned.
 const MAX_STEP_RETRIES = 3;

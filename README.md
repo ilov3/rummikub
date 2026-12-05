@@ -24,7 +24,7 @@ mixed-integer program (set packing, per Den Hertog & Hulshof 2006) with the HiGH
 to WebAssembly. Unlike a stock Rummikub solver, it supports this game's custom "1 after 13" wrap
 rule. There is a single difficulty: every turn is the optimal one, including breaking board melds
 and rebuilding them to shed more tiles from the hand. The lobby's "Play vs AI" group also picks the
-turn length (10–60s), which sets the turn timer for the game; a direct link can use
+turn length (30–60s), which sets the turn timer for the game; a direct link can use
 `/practice?time=<seconds>`.
 
 ### Screenshots
