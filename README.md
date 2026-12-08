@@ -10,22 +10,27 @@ Some differences from original rules:
    (in case if he forced/wants to skip his turn)
 
 ### Features
-- Online multiplayer 2-4 players
-- Visualised turn timer
+- Online multiplayer 2-4 players, with live presence: other players' cursors and their in-flight
+  drag previews
+- Visualised turn timer, synced to the server clock
 - Tile drag/drop including multi-tile selection (using `Shift` key)
 - Meld-preserving board reflow: dropping a tile where it would split a valid run/group moves the
   whole meld (left/right, or into a free row) instead of interleaving tiles; the drag preview
   highlights the combinations that will move
-- Achieved points results on game end
+- Joker pop-out: dragging a tile onto a joker inside a valid combination pops the joker out to the
+  nearest free cell, so it can join another combination in the same turn
+- Synthesised sound effects (wooden place/draw cues, drag ticks) with a mute toggle
+- Dismissible game-over results: achieved points and remaining tiles per player
 
-### AI opponent (Practice mode)
+### AI opponent
 The `/practice` route plays against a client-side bot that finds the exact best move by solving a
 mixed-integer program (set packing, per Den Hertog & Hulshof 2006) with the HiGHS solver compiled
 to WebAssembly. Unlike a stock Rummikub solver, it supports this game's custom "1 after 13" wrap
 rule. There is a single difficulty: every turn is the optimal one, including breaking board melds
-and rebuilding them to shed more tiles from the hand. The lobby's "Play vs AI" group also picks the
-turn length (30–60s), which sets the turn timer for the game; a direct link can use
-`/practice?time=<seconds>`.
+and rebuilding them to shed more tiles from the hand. An online match can seat a bot too: the
+create-game form's "Add an AI opponent" reserves the last seat for the same solver, running on the
+server. The lobby's "Play vs AI" group also picks the turn length (30–60s), which sets the turn
+timer for the game; a direct link can use `/practice?time=<seconds>`.
 
 ### Screenshots
 
