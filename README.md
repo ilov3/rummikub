@@ -41,7 +41,9 @@ Game in progress
 ![img_1.png](screenshots/img_1.png)
 
 ### Known limitations:
-- Turn timeout handled on client-side, so there is a way to bypass it
+- Human turn timeouts are enforced client-side: the server sets the deadline but accepts moves
+  after it, so a modified client can bypass the timer (a disconnected player's turn just stalls
+  the game). AI seats are the exception — those turns are force-ended server-side.
 
 ### Local development
 Make sure node/npm installed, currently game requires node v22
