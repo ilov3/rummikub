@@ -1,5 +1,5 @@
 import {BOARD_GRID_ID, BOARD_COLS, BOARD_ROWS, HAND_GRID_ID} from "../constants.js";
-import {isSequenceValidQuiet} from "../util.js";
+import {isSequenceValidQuiet, isJoker} from "../util.js";
 import {getBoardRows} from "./layout.js";
 import {getBoardSequences} from "./sequences.js";
 import {jsTileType} from "./candidateSets.js";
@@ -197,6 +197,30 @@ function tryExtend(meld, seqs, boardIds, grid) {
             if ([...left, ...right].some((id) => boardIds.has(Number(id)))) continue;
 
             if (left.length > 0) {
+                // A left insert before a joker-headed sequence would drop the extras
+                // ON the joker's cell: the reflow planner then re-plans around the
+                // joker (pop/merge rescue) instead of the plain right shift the bot
+                // simulated, so the queued plan can diverge and strand the joker —
+                // an invalid endTurn costs the bot a two-tile draw. Drop the extras
+                // in the free space immediately left of the sequence instead: no
+                // shift, the same final layout, and the drop span never touches the
+                // joker cell. When that space is not free with clearance, fall
+                // through to the whole-meld rearrangement (free span, safe).
+                // Invariant: realize never emits a drop covering a joker cell of a
+                // protected unit.
+                if (isJoker(Number(M.tiles[0]))) {
+                    const dropCol = M.startCol - left.length;
+                    const free = dropCol >= 0
+                        && rangeEmpty(grid, M.row, dropCol, M.startCol - 1)
+                        && (dropCol === 0 || grid[M.row][dropCol - 1] === null);
+                    if (!free) continue;
+                    const placed = tryPlaceRow(grid, M.row, dropCol, () => {
+                        for (let k = 0; k < left.length; k++) grid[M.row][dropCol + k] = Number(left[k]);
+                        return true;
+                    });
+                    if (!placed) continue;
+                    return [{move: 'moveTiles', args: [dropCol, M.row, BOARD_GRID_ID, {id: left[0]}, left]}];
+                }
                 // Insert before M: moveTiles shifts M (and anything after it) right.
                 const placed = tryPlaceRow(grid, M.row, M.startCol, () => {
                     if (!insertGapAndShift(grid, M.row, M.startCol, left.length)) return false;

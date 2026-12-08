@@ -7,7 +7,7 @@ import {
     HAND_ROWS,
     REFLOW_ENABLED,
 } from "./constants.js";
-import {isSequenceValidQuiet} from "./util.js";
+import {isSequenceValidQuiet, isJoker} from "./util.js";
 
 // ---------------------------------------------------------------------------
 // Drag planner: the single pure source of truth for `moveTiles`, the live drag
@@ -26,6 +26,15 @@ import {isSequenceValidQuiet} from "./util.js";
 //   * displace  — put the block where it was dropped and move colliding units
 //                 as whole units (left/right, or up/down into a free span),
 //                 never splitting/reordering/interleaving them.
+//
+// A third candidate, the joker pop-out, fires when the dragged block hovers over
+// a joker INSIDE a protected unit: the block's first tile takes the joker's cell,
+// the combination closes up around it (the merged span must stay valid), and the
+// joker is relocated to the nearest free cell with the standard 1-cell clearance
+// (same row first) so the player can drag it into another combination this turn.
+// It outranks merge/displace, and it also breaks the legacy early-return when the
+// legacy push would keep the combination intact — the intact legacy plan stays
+// the fallback, so nothing that works today is ever rejected.
 //
 // Every candidate is validated against the game's own `isSequenceValid`; when
 // nothing fits the drop is rejected (`null`), exactly like an overflowing push.
@@ -241,6 +250,74 @@ function findVerticalSlot(work, excludeRow, len, nearCol) {
     return null;
 }
 
+// Where a popped joker lands: the nearest free single cell with the standard
+// 1-cell clearance on both sides (a lone tile with clearance is a standalone span
+// and can never merge into a neighbour), same row first; ties go to the smaller
+// column. Falls back to the nearest free span of another row (findVerticalSlot).
+function findJokerSlot(work, destRow, nearCol) {
+    let best = -1;
+    for (let col = 0; col < BOARD_COLS; col++) {
+        if (!segmentFits(work[destRow], col, 1)) continue;
+        if (best < 0 || Math.abs(col - nearCol) < Math.abs(best - nearCol)
+            || (Math.abs(col - nearCol) === Math.abs(best - nearCol) && col < best)) {
+            best = col;
+        }
+    }
+    if (best >= 0) return {row: destRow, col: best};
+    return findVerticalSlot(work, destRow, 1, nearCol);
+}
+
+// Push the protected units right of `cutoff` out of the way of the block and the
+// span it extends: each keeps its order and starts no earlier than `cur`,
+// cascading with a 1-cell gap; a unit that no longer fits the row is relocated to
+// the nearest free span. Returns false when a unit cannot be relocated.
+// `work` tracks every moved cell — the joker-pop slot search reads the
+// destination row (findVerticalSlot does not), so same-row shifts are rewritten
+// there too; merge/displace never read work[destRow], so that rewrite is a no-op
+// for them.
+function cascadeRightOf(params, cutoff, cur) {
+    const {cells, destRow, tilePositions, placements, relocations, work} = params;
+    for (const unit of extractUnits(cells, destRow)) {
+        if (unit.end < cutoff) continue; // at or left of the block: untouched
+        const len = unit.ids.length;
+        const start = Math.max(unit.start, cur);
+        if (start + len > BOARD_COLS) {
+            const slot = findVerticalSlot(work, destRow, len, unit.start);
+            if (!slot) return false;
+            for (let col = unit.start; col <= unit.end; col++) work[destRow][col] = null;
+            for (let i = 0; i < len; i++) work[slot.row][slot.col + i] = unit.ids[i];
+            for (let i = 0; i < len; i++) placements.set(unit.ids[i], {row: slot.row, col: slot.col + i});
+            relocations.push({unit, row: slot.row, col: slot.col});
+            continue;
+        }
+        for (let i = 0; i < len; i++) {
+            const newCol = start + i;
+            if (newCol !== tilePositions[unit.ids[i]].col) {
+                placements.set(unit.ids[i], {row: destRow, col: newCol});
+            }
+        }
+        for (let col = unit.start; col <= unit.end; col++) work[destRow][col] = null;
+        for (let i = 0; i < len; i++) work[destRow][start + i] = unit.ids[i];
+        cur = start + len + 1;
+    }
+    return true;
+}
+
+// Jokers of the destination row's protected units whose cell the dragged block
+// hovers over: the pop-out fires exactly when the drop span covers a joker cell,
+// so the preview pops the joker only while the player hovers it.
+function collectJokerHits(protectedUnits, dropCol, dropEnd) {
+    const hits = [];
+    for (const unit of protectedUnits) {
+        for (let i = 0; i < unit.ids.length; i++) {
+            if (!isJoker(Number(unit.ids[i]))) continue;
+            const col = unit.start + i;
+            if (col >= dropCol && col <= dropEnd) hits.push({unit, jokerIdx: i});
+        }
+    }
+    return hits;
+}
+
 // The maximal contiguous span around `unit` in `rowCells`, or null when the
 // unit's tiles are not in the same order / not contiguous any more.
 function unitSpan(rowCells, unit) {
@@ -311,7 +388,7 @@ function legacyKeepsUnitsIntact(tilePositions, patch, row, protectedUnits) {
 function finalizeLayout(params) {
     const {
         cells, destRow, blockIds, blockStart, placements, relocations, rank,
-        tilePositions, flagsByTile, protectedUnits,
+        tilePositions, flagsByTile, protectedUnits, eject,
     } = params;
 
     const final = cloneCells(cells);
@@ -341,6 +418,11 @@ function finalizeLayout(params) {
     for (const relocation of relocations) {
         for (const id of relocation.unit.ids) relocatedIds.add(id);
     }
+    // A popped joker deliberately breaks its old combination apart; the builder
+    // validated the merged span, so the unit's intactness is not checked here.
+    if (eject) {
+        for (const id of eject.unitIds) relocatedIds.add(id);
+    }
     for (const unit of protectedUnits) {
         if (unit.ids.some((id) => relocatedIds.has(id))) continue;
         if (!unitIntact(final[destRow], unit)) return null;
@@ -353,6 +435,15 @@ function finalizeLayout(params) {
         // Encode that here so relaxing the clearance cannot silently break it.
         if (col > 0 && final[row][col - 1] !== null) return null;
         if (col + unit.ids.length < BOARD_COLS && final[row][col + unit.ids.length] !== null) return null;
+    }
+    // The popped joker must stay a standalone span: the same 1-cell clearance as
+    // a relocated unit (findJokerSlot guarantees it; encode it here too). The
+    // target cell's emptiness is already enforced by the placements loop.
+    if (eject) {
+        const {row, col} = eject;
+        if (row < 0 || row >= BOARD_ROWS || col < 0 || col >= BOARD_COLS) return null;
+        if (col > 0 && final[row][col - 1] !== null) return null;
+        if (col + 1 < BOARD_COLS && final[row][col + 1] !== null) return null;
     }
 
     let distance = 0;
@@ -379,7 +470,10 @@ function finalizeLayout(params) {
         patch,
         rank,
         blockStart,
-        verticalMoves: relocations.length,
+        // A popped joker counts as a vertical move only when it jumps rows
+        // (existing relocations always target another row, so this term never
+        // changes the scores of merge/displace candidates).
+        verticalMoves: relocations.length + (eject && eject.row !== destRow ? 1 : 0),
         distance,
     };
 }
@@ -406,36 +500,12 @@ function buildMergeLayout(params, unit, offset, gapAfterMerged) {
         }
     }
 
-    // `work` is only read by findVerticalSlot, which scans rows other than the
-    // destination row: the pre-shift cells it still holds for this row are
-    // therefore never consulted for a slot.
     const work = cloneCells(cells);
     const relocations = [];
     // Next unit may merge into the extended span when that is valid (0), or must
     // stay one empty cell clear of it (1). finalizeLayout validates the merge.
-    let cur = mergedEnd + 1 + gapAfterMerged;
-    for (const other of extractUnits(cells, destRow)) {
-        if (other.end <= unit.end) continue;
-        const row = destRow;
-        const start = Math.max(other.start, cur);
-        const len = other.ids.length;
-        if (start + len > BOARD_COLS) {
-            const slot = findVerticalSlot(work, destRow, len, other.start);
-            if (!slot) return null;
-            for (let col = other.start; col <= other.end; col++) work[destRow][col] = null;
-            for (let i = 0; i < len; i++) work[slot.row][slot.col + i] = other.ids[i];
-            for (let i = 0; i < len; i++) placements.set(other.ids[i], {row: slot.row, col: slot.col + i});
-            relocations.push({unit: other, row: slot.row, col: slot.col});
-            continue;
-        }
-        for (let i = 0; i < len; i++) {
-            const newCol = start + i;
-            if (newCol !== tilePositions[other.ids[i]].col) {
-                placements.set(other.ids[i], {row, col: newCol});
-            }
-        }
-        cur = start + len + 1;
-    }
+    if (!cascadeRightOf({cells, destRow, tilePositions, placements, relocations, work},
+        unit.end + 1, mergedEnd + 1 + gapAfterMerged)) return null;
 
     return finalizeLayout({
         cells, destRow, blockIds, blockStart, placements, relocations, rank: 0,
@@ -448,34 +518,12 @@ function buildDisplaceLayout(params, blockStart, gapAfterBlock) {
     const blockLen = blockIds.length;
     const placements = new Map();
     const relocations = [];
-    // See buildMergeLayout: findVerticalSlot never looks at the destination row,
-    // so its stale pre-shift cells in `work` are irrelevant.
     const work = cloneCells(cells);
 
     // Minimum start for the first unit after the block: 0 empty cells (adjacent,
     // only accepted when the span validates) or 1 empty cell (kept apart).
-    let cur = blockStart + blockLen + gapAfterBlock;
-    for (const unit of extractUnits(cells, destRow)) {
-        if (unit.end < blockStart) continue; // before the block: untouched
-        const len = unit.ids.length;
-        const start = Math.max(unit.start, cur);
-        if (start + len > BOARD_COLS) {
-            const slot = findVerticalSlot(work, destRow, len, unit.start);
-            if (!slot) return null;
-            for (let col = unit.start; col <= unit.end; col++) work[destRow][col] = null;
-            for (let i = 0; i < len; i++) work[slot.row][slot.col + i] = unit.ids[i];
-            for (let i = 0; i < len; i++) placements.set(unit.ids[i], {row: slot.row, col: slot.col + i});
-            relocations.push({unit, row: slot.row, col: slot.col});
-            continue;
-        }
-        for (let i = 0; i < len; i++) {
-            const newCol = start + i;
-            if (newCol !== tilePositions[unit.ids[i]].col) {
-                placements.set(unit.ids[i], {row: destRow, col: newCol});
-            }
-        }
-        cur = start + len + 1;
-    }
+    if (!cascadeRightOf({cells, destRow, tilePositions, placements, relocations, work},
+        blockStart, blockStart + blockLen + gapAfterBlock)) return null;
 
     return finalizeLayout({
         cells, destRow, blockIds, blockStart, placements, relocations, rank: 1,
@@ -513,6 +561,62 @@ function buildDisplaceLeftLayout(params, blockStart, gapBeforeBlock) {
     });
 }
 
+// Pop a joker out of the combination the block hovers over: the block's first tile
+// takes the joker's cell (blockStart = the joker's column, so a longer block snaps
+// right from there), the combination closes up around it and must stay a valid
+// sequence, and the joker is relocated to the nearest free cell with 1-cell
+// clearance — same row first, then another row — so the player can drag it into
+// another combination this turn. Rank -1: when it validates it always wins over a
+// merge/displace, because hovering the joker is the player's intent to free it.
+function buildJokerPopLayout(params, unit, jokerIdx, gapAfterMerged) {
+    const {cells, destRow, blockIds, tilePositions, flagsByTile, protectedUnits} = params;
+    const blockLen = blockIds.length;
+    const jokerId = unit.ids[jokerIdx];
+    const jokerCol = unit.start + jokerIdx;
+    const mergedIds = [
+        ...unit.ids.slice(0, jokerIdx),
+        ...blockIds.map(String),
+        ...unit.ids.slice(jokerIdx + 1),
+    ];
+    if (!validIds(mergedIds)) return null;
+
+    const blockStart = jokerCol;
+    const mergedEnd = unit.end + blockLen - 1;
+    if (mergedEnd >= BOARD_COLS) return null;
+
+    const placements = new Map();
+    // Tiles after the joker shift right by blockLen - 1 (the block replaced one
+    // tile); tiles before it keep their columns.
+    for (let i = jokerIdx + 1; i < unit.ids.length; i++) {
+        const newCol = unit.start + i + blockLen - 1;
+        if (newCol !== tilePositions[unit.ids[i]].col) {
+            placements.set(unit.ids[i], {row: destRow, col: newCol});
+        }
+    }
+
+    // Track the post-layout cells so the joker slot search sees the merged span,
+    // the shifted tail and the cascaded followers (finalizeLayout re-validates).
+    const work = cloneCells(cells);
+    for (let col = unit.start; col <= unit.end; col++) work[destRow][col] = null;
+    for (let i = 0; i < mergedIds.length; i++) work[destRow][unit.start + i] = mergedIds[i];
+
+    const relocations = [];
+    // Next unit may merge into the extended span when that is valid (0), or must
+    // stay one empty cell clear of it (1), exactly like buildMergeLayout.
+    if (!cascadeRightOf({cells, destRow, tilePositions, placements, relocations, work},
+        unit.end + 1, mergedEnd + 1 + gapAfterMerged)) return null;
+
+    const slot = findJokerSlot(work, destRow, jokerCol);
+    if (!slot) return null;
+    placements.set(jokerId, {row: slot.row, col: slot.col});
+
+    return finalizeLayout({
+        cells, destRow, blockIds, blockStart, placements, relocations, rank: -1,
+        tilePositions, flagsByTile, protectedUnits,
+        eject: {id: jokerId, unitIds: unit.ids, row: slot.row, col: slot.col},
+    });
+}
+
 // ---------------------------------------------------------------------------
 // Search + selection
 // ---------------------------------------------------------------------------
@@ -534,7 +638,7 @@ function patchSignature(patch) {
 }
 
 function searchBestLayout(params) {
-    const {blockIds, dropCol, mergeUnits} = params;
+    const {blockIds, dropCol, mergeUnits, jokerHits} = params;
     const blockLen = blockIds.length;
     const seen = new Set();
     let best = null;
@@ -564,6 +668,14 @@ function searchBestLayout(params) {
         const candidate = {...layout, score};
         if (betterThan(candidate, best)) best = candidate;
     };
+
+    // Joker pop-out: hovering a valid tile over a joker inside a combination pops
+    // the joker out of it. Rank -1 makes it win whenever it validates, so the
+    // pop is the player's intent on a joker hover (see buildJokerPopLayout).
+    for (const hit of jokerHits) {
+        consider(buildJokerPopLayout(params, hit.unit, hit.jokerIdx, 0));
+        consider(buildJokerPopLayout(params, hit.unit, hit.jokerIdx, 1));
+    }
 
     // Merge only with the meld(s) the player is dropping on/near; inside it, try
     // every valid insertion offset (the block may snap along the meld, e.g. to
@@ -617,13 +729,19 @@ function computeMovePlan(G, ctx, playerID, tileId, col, row, destGridId, selecte
     const protectedUnits = extractUnits(cells, base.row).filter((unit) => validIds(unit.ids));
     if (protectedUnits.length === 0) return legacyPlan;
 
-    if (base.legacyPatch && legacyKeepsUnitsIntact(base.tilePositions, base.legacyPatch, base.row, protectedUnits)) {
-        return legacyPlan;
-    }
+    const dropEnd = base.col + base.movingIds.length - 1;
+    const legacyIntact = base.legacyPatch !== null
+        && legacyKeepsUnitsIntact(base.tilePositions, base.legacyPatch, base.row, protectedUnits);
+
+    // Joker pop-out: hovering a valid tile over a joker inside a combination pops
+    // the joker out even when the legacy push would keep the combination intact
+    // (e.g. an end-of-run joker the push would simply extend). The intact legacy
+    // plan stays the fallback below, so nothing that works today is rejected.
+    const jokerHits = collectJokerHits(protectedUnits, base.col, dropEnd);
+    if (legacyIntact && jokerHits.length === 0) return legacyPlan;
 
     // Only melds the block is dropped on/near are merge targets; anything else
     // in the row must not pull the block across the board.
-    const dropEnd = base.col + base.movingIds.length - 1;
     const mergeUnits = protectedUnits.filter((unit) =>
         unit.start <= dropEnd + SNAP_WINDOW && unit.end >= base.col - SNAP_WINDOW);
 
@@ -636,10 +754,11 @@ function computeMovePlan(G, ctx, playerID, tileId, col, row, destGridId, selecte
         flagsByTile: base.flagsByTile,
         protectedUnits,
         mergeUnits,
+        jokerHits,
     };
     const best = searchBestLayout(params);
-    if (!best) return null;
-    return planFromPatch(best.patch, base.movingKeySet);
+    if (best) return planFromPatch(best.patch, base.movingKeySet);
+    return legacyIntact ? legacyPlan : null;
 }
 
 export {

@@ -1,6 +1,7 @@
 import {realizeMove} from '../rummikub/ai/realize.js';
 import {computeMoveResult} from '../rummikub/moves.js';
-import {buildTileObj, isSequenceValid} from '../rummikub/util.js';
+import {buildTileObj, isSequenceValid, RedJoker} from '../rummikub/util.js';
+import {typeIndex, JOKER_TYPE} from '../rummikub/ai/candidateSets.js';
 import {COLOR, BOARD_GRID_ID, BOARD_COLS, BOARD_ROWS} from '../rummikub/constants.js';
 
 const R = (v, variant = 0) => buildTileObj(v, COLOR.red, variant);
@@ -119,5 +120,33 @@ describe('realizeMove', () => {
             // Either the layout is realised validly ...
             expect(boardAfter(G, result.actions)).toBe(true);
         }
+    });
+
+    test('left insert before a joker-headed run drops in the free space, not on the joker', () => {
+        // Board: [J, R6, R7] cols 3-5 (the joker stands for 5). The solve melds
+        // the hand R4 with the board run as [R4, J, R6, R7] — a LEFT insert would
+        // drop R4 ON the joker's cell, where the reflow planner pops the joker out
+        // of the run and strands it: the bot's queued plan assumes the run only
+        // shifts right, and a stranded joker makes endTurn invalid. The guard drops
+        // the extra in the free cell immediately left of the run instead — the same
+        // final layout, and the drop span never touches the joker cell.
+        const G = makeGAt([[0, 3, RedJoker], [0, 4, R(6)], [0, 5, R(7)]], [R(4)]);
+        // typeIndex(0,4)=3, JOKER, typeIndex(0,6)=5, typeIndex(0,7)=6
+        const {actions} = realizeMove(G, '1', [{types: [typeIndex(COLOR.red, 4), JOKER_TYPE, typeIndex(COLOR.red, 6), typeIndex(COLOR.red, 7)]}]);
+        expect(actions).toHaveLength(1);
+        // R4 lands at col 2 (left of the run's start), NOT at col 3 (the joker's cell)
+        expect(actions[0].args).toEqual([2, 0, 'b', {id: R(4)}, [R(4)]]);
+        expect(boardAfter(G, actions)).toBe(true);
+    });
+
+    test('left insert with no free space left of a joker-headed run rearranges the whole meld', () => {
+        // Board: [J, R6, R7] at the left edge (cols 0-2). The guarded left insert
+        // would need the free cell at col -1 — impossible — so the meld is
+        // rearranged whole into a free run instead (safe: no drop near the joker).
+        const G = makeGAt([[0, 0, RedJoker], [0, 1, R(6)], [0, 2, R(7)]], [R(4)]);
+        const {actions} = realizeMove(G, '1', [{types: [typeIndex(COLOR.red, 4), JOKER_TYPE, typeIndex(COLOR.red, 6), typeIndex(COLOR.red, 7)]}]);
+        expect(actions).toHaveLength(1);
+        expect(actions[0].args).toEqual([0, 0, 'b', {id: R(4)}, [R(4), RedJoker, R(6), R(7)]]);
+        expect(boardAfter(G, actions)).toBe(true);
     });
 });
